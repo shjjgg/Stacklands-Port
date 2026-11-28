@@ -72,6 +72,17 @@ Shader "Custom/BoosterShaderTop"
                 return o;
             }
 
+            // v0.97: 原版 t1=_IconTex 是「单张图标贴图 + Repeat」, 采样坐标 (u+v)-5·vd.x / 2v-5·vd.z
+            // 会横向重复约 5 次。我们的 _IconTex 是图集(图标只占 _IconUV 矩形), 直接照搬会采到图集别处,
+            // 所以把连续坐标取 frac 再映射进 sprite 矩形 —— 等价于「单图 Repeat」, 保留原版的重复纹理感。
+            float4 BoosterIcon(float2 rc)
+            {
+                float2 f = frac(rc);
+                float4 t = tex2D(_IconTex, _IconUV.zw + f * _IconUV.xy);
+                t.rgb *= t.a * _HasIcon;
+                return t;
+            }
+
             float HashRaw(float x) { return frac(sin(round(x)) * 43758.546875); }
             float Hash01(float x) { return frac(sin(round(x)) * 43758.546875); }
 
@@ -114,9 +125,7 @@ Shader "Custom/BoosterShaderTop"
                 float suY = uv.y + uv.y - vd.z * 5.0;
                 float suX = (uv.x + uv.y) - vd.x * 5.0 + 0.02 * sin(suY * 10.0);
                 suY += 0.02 * cos(suX * 30.0);
-                float4 rain = tex2D(_IconTex, float2(suX, suY));
-                // 透明区 RGB 归零: 导出 PNG 透明处残留白色(原版 DXT5 透明区为黑), 不归零会把面抬灰
-                rain.rgb *= rain.a * _HasIcon;
+                float4 rain = BoosterIcon(float2(suX, suY));
 
                 // 圆点
                 // 08_PS L205/L206: 中心 = (0.5, 0.55), 偏移 -0.05  (注意: 底层 BoosterShader 是 (0.4,-0.1))

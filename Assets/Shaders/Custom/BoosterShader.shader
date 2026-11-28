@@ -70,8 +70,6 @@ Shader "Custom/BoosterShader"
                 return o;
             }
 
-            float Hash01(float x) { return frac(sin(round(x)) * 43758.546875); }
-
             // 逐指令还原 Custom__BoosterShader__08_PS.glsl L178~L322
             //   L202~205 卡包 uv 重映射: ((u-0.5)*1.75+0.5, (v-0.4)*1.75+0.4)
             //   L217~232 区域掩码: inRect=(u<=1)*(u>=0)*(v>=0)*(v<=1); masked=a*inRect  ← 只保留区域内
@@ -81,6 +79,17 @@ Shader "Custom/BoosterShader"
             //   L285~299 ink = lerp(_Color,_IconColor,1-R*inRect)  ← 贴图 R 通道是"填充/描边"掩码
             //   L318 albedo = glow + masked*(ink-glow) + rainbow*0.5
             //   L303~317 边框裁切: 0.11677685/0.88322314 × 0.03/0.97 四边钳制相乘 → 框外为 0
+            // v0.97: 原版 t1=_IconTex 是「单张图标贴图 + Repeat」, 采样坐标 (u+v)-5·vd.x / 2v-5·vd.z
+            // 会横向重复约 5 次。我们的 _IconTex 是图集(图标只占 _IconUV 矩形), 直接照搬会采到图集别处,
+            // 所以把连续坐标取 frac 再映射进 sprite 矩形 —— 等价于「单图 Repeat」, 保留原版的重复纹理感。
+            float4 BoosterIcon(float2 rc)
+            {
+                float2 f = frac(rc);
+                float4 t = tex2D(_IconTex, _IconUV.zw + f * _IconUV.xy);
+                t.rgb *= t.a * _HasIcon;
+                return t;
+            }
+
             float HashRaw(float x) { return frac(sin(round(x)) * 43758.546875); }
 
             float3 BoosterAlbedo(float2 uv, float3 worldPos)
@@ -113,8 +122,7 @@ Shader "Custom/BoosterShader"
                 // v0.78: 与正面同一处修正 —— 我们的 t1 是 sprite 所在贴图(图标只占中间矩形),
                 // 照搬 (u+v)-Vz*5 的大位移会采到大片透明区, 而导出 PNG 透明区留着白色 RGB, ×0.5 抬亮整面。
                 // 改为只在 sprite 矩形内按 0..1 采一次, 并把透明区 RGB 归零(原版 DXT5 透明区为黑)。
-                float4 rain = tex2D(_IconTex, saturate(uv) * _IconUV.xy + _IconUV.zw);
-                rain.rgb *= rain.a * _HasIcon;
+                float4 rain = BoosterIcon(float2(rU, rV));
 
                 // 圆点
                 float2 cp = float2((uv.x - 0.5) * 1.75, (uv.y - 0.4) * 1.75 - 0.1);
