@@ -102,7 +102,18 @@ Shader "Custom/BoosterShaderTop"
                 //   直接照搬那个大位移会采到大片透明区 —— 而导出 PNG 在透明区仍留着白色 RGB,
                 //   ×0.5 后整面被抬成灰白(真机的「灰面板」), 深色描边反而成了剪影。
                 //   这里两件事: ①只在 sprite 矩形内按 0..1 取一次图标  ②把透明区的 RGB 归零(原版 DXT5 透明区为黑)
-                float4 rain = tex2D(_IconTex, saturate(uv) * _IconUV.xy + _IconUV.zw);
+                // v0.90: 原版是**重复采样**(08_PS L198~L204), 不是单次 0..1:
+                //   _238 = 2v - 5*viewDir.z
+                //   _241 = (u+v) - 5*viewDir.x + 0.02*sin(_238*10)
+                //   采样坐标 = (_241, _238 + 0.02*cos(_241*30))
+                // viewDir = normalize(worldPos - cameraPos) (原版 TEXCOORD2 - cb1._m4 再单位化)。
+                // 贴图必须是 Repeat: 之前在 saturate(uv) 里单次采, 一张手推车被拉满整个方块, 所以和原版对不上。
+                float3 vd = normalize(i.worldPos - _WorldSpaceCameraPos.xyz);
+                float uy = uv.y + uv.y - vd.z * 5.0;
+                float ux = (uv.x + uv.y) - vd.x * 5.0 + 0.02 * sin(uy * 10.0);
+                uy += 0.02 * cos(ux * 30.0);
+                float4 rain = tex2D(_IconTex, float2(ux, uy));
+                // 透明区 RGB 归零: 导出 PNG 透明处残留白色(原版 DXT5 透明区为黑), 不归零会把面抬灰
                 rain.rgb *= rain.a * _HasIcon;
 
                 // 圆点

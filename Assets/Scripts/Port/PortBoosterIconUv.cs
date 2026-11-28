@@ -104,6 +104,18 @@ namespace StacklandsPort
                     }
 
 
+                    // v0.90: 原版卡包图标是重复采样(08_PS L198~L204), 贴图必须 Repeat。
+                    // 这张图是 Sprite 资产, 默认 Clamp —— 不改的话 uv 超过 1 会被夹住, 又变回"一整张拉满"。
+                    try
+                    {
+                        if (tex != null && tex.wrapMode != TextureWrapMode.Repeat)
+                        {
+                            tex.wrapMode = TextureWrapMode.Repeat;
+                            PortLog.Write(Tag + "图标贴图 wrap 改 Repeat: " + tex.name);
+                        }
+                    }
+                    catch { }
+
                     var m = bp.PackRenderer;
                     int n = m.sharedMaterials != null ? m.sharedMaterials.Length : 1;
                     for (int i = 0; i < n; i++)

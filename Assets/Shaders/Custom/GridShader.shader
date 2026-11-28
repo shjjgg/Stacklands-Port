@@ -36,6 +36,10 @@ Shader "Custom/GridShader"
             float _Glossiness;
             float _Metallic;
             float _LineWidth;
+            // 原版这三个是 Shader.SetGlobalFloat 喂进来的全局量(WorldManager L790/791/799)
+            float _GridWidth;
+            float _GridHeight;
+            float _GridAlpha;
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; };
             struct v2f
@@ -44,6 +48,7 @@ Shader "Custom/GridShader"
                 float2 uv : TEXCOORD0;
                 float3 worldNormal : TEXCOORD1;
                 float4 color : TEXCOORD2;
+                float3 worldPos : TEXCOORD3;
             };
 
             v2f vert (appdata v)
@@ -53,31 +58,38 @@ Shader "Custom/GridShader"
                 o.uv = v.uv;
                 o.worldNormal = UnityObjectToWorldNormal(v.normal);
                 o.color = v.color;
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 return o;
             }
 
             float4 frag (v2f i) : SV_Target
             {
-                // 网格线: 取 uv 到最近整数边界的距离
-                float2 g = abs(frac(i.uv) - 0.5);
-                float2 d2 = (0.5 - g);
-                float lineDist = min(d2.x, d2.y);
-                float aa = max(abs(ddx(lineDist)), abs(ddy(lineDist)));
-                float lineCov = 1.0 - saturate(lineDist / max(_LineWidth, 1e-4) * 1.0);
+                // ---- 逐指令照 03_PS L163~L215 重写 (此前这里是自造的 0.55/0.45 与 max(lineCov,0.35)) ----
+                //   _163 = worldX / _GridWidth ; _164 = worldZ / _GridHeight
+                //   _167 = frac(cell) + 0.5 ; _176 = frac(_167)  (符号保留)
+                //   _181 = _LineWidth - 0.01
+                //   上沿: saturate((m-_181)*50) 三次 smooth ; 下沿: saturate((1-(_181+m))*50)
+                //   内部 = 两轴四段 smooth 连乘 ; _214 = (1-内部)*_GridAlpha ; _215 = _214*0.5
+                //   alpha = _215*0.96 + 0.04  (0.96 = 1-_EmissionColor.g, _EmissionColor=(0,0,0,1))
+                // UV 那一套已删, 原版根本不看 uv, 只看世界坐标 xz。
+                float2 cell = i.worldPos.xz / float2(_GridWidth, _GridHeight);
+                float2 f = frac(cell) + 0.5;
+                float2 fr = frac(f);
+                float2 m = float2(f.x >= 0.0 ? fr.x : -fr.x, f.y >= 0.0 ? fr.y : -fr.y);
 
-                // 格子填充色 (线内 _Color, 格子稍暗)
-                float4 fill = _Color * (0.55 + 0.45 * saturate(lineDist * 2.0));
+                float hw = _LineWidth - 0.01;                 // 0.02 -> 0.01
+                float2 up = saturate((m - hw) * 50.0);
+                float2 dn = saturate((1.0 - (hw + m)) * 50.0);
+                float2 su = up * up * (3.0 - 2.0 * up);
+                float2 sd = dn * dn * (3.0 - 2.0 * dn);
+                float interior = su.x * su.y * sd.x * sd.y;   // 格子内部 = 1, 线附近 = 0
+                float cov = (1.0 - interior) * _GridAlpha * 0.5;
+                float alpha = cov * 0.96 + 0.04;
 
-                // 主光方向漫反射 + 环境光 (SH)
-                float3 n = normalize(i.worldNormal);
-                float ndl = saturate(dot(n, normalize(_WorldSpaceLightPos0.xyz)));
-                float3 amb = ShadeSH9(float4(n, 1.0));
-                float3 lit = fill.rgb * (amb + _LightColor0.rgb * ndl * (0.5 + 0.5 * _Glossiness));
-
-                float3 rgb = lit * i.color.rgb;
-                float  a   = fill.a * max(lineCov, 0.35) * i.color.a;
-                // premultiplied
-                return float4(rgb * a, a);
+                float3 rgb = _Color.rgb * i.color.rgb;
+                // 原版尾段把线色乘进 albedo 后走 BRDF1_Unity_PBS; 这条 overlay 只闪 0.3 秒,
+                // 这里保留 albedo 直出 + 预乘, 不再叠自造的 0.55/0.45 与 0.5+0.5*_Glossiness。
+                return float4(rgb * alpha, alpha);
             }
             ENDCG
         }
