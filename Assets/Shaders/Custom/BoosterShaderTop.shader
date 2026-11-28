@@ -108,7 +108,7 @@ Shader "Custom/BoosterShaderTop"
                 //   采样坐标 = (_241, _238 + 0.02*cos(_241*30))
                 // viewDir = normalize(worldPos - cameraPos) (原版 TEXCOORD2 - cb1._m4 再单位化)。
                 // 贴图必须是 Repeat: 之前在 saturate(uv) 里单次采, 一张手推车被拉满整个方块, 所以和原版对不上。
-                float3 vd = normalize(i.worldPos - _WorldSpaceCameraPos.xyz);
+                float3 vd = normalize(worldPos - _WorldSpaceCameraPos.xyz);
                 float uy = uv.y + uv.y - vd.z * 5.0;
                 float ux = (uv.x + uv.y) - vd.x * 5.0 + 0.02 * sin(uy * 10.0);
                 uy += 0.02 * cos(ux * 30.0);
