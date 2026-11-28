@@ -142,7 +142,7 @@ Shader "Custom/FloorShaderIsland"
                 float3 cD = lerp(cC, 1.0 - cC, bIn);                    // _293~295
 
                 // ---- L300~L314: 主覆盖率解析 AA 后向 _FaceColor 收 ----
-                float  aa0 = max(abs(dFdx(s0)) + abs(dFdy(s0)), 1e-5);  // _300
+                float  aa0 = max(abs(ddx(s0)) + abs(ddy(s0)), 1e-5);  // _300
                 float  mid0 = 0.5 - aa0 * 0.5;                          // _302
                 float  k0 = saturate((s0 - mid0) / aa0);                // _307/_308
                 float3 cE = lerp(cD, _FaceColor.rgb, k0);               // _312~314
@@ -154,7 +154,7 @@ Shader "Custom/FloorShaderIsland"
                 float3 cF = lerp(cE, _EdgeColor.rgb, m322);              // _331~333
 
                 // ---- L338~L353: 缝线自身 0.01 宽, 只压暗缝区颜色 ----
-                float  axz = max(abs(dFdx(wx1)) + abs(dFdy(wx1)), 1e-5);
+                float  axz = max(abs(ddx(wx1)) + abs(ddy(wx1)), 1e-5);
                 float  sb1 = saturate((wz1 - (seamT - 0.01)) / axz);     // _341
                 float  sb2 = saturate((wz1 - (seamT + 0.01)) / axz);     // _342
                 float  band = inPl * sb1 * (1.0 - sb2);                   // _346/_347
