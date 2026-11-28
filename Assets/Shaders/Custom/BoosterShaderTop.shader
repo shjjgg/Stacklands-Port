@@ -109,10 +109,10 @@ Shader "Custom/BoosterShaderTop"
                 // viewDir = normalize(worldPos - cameraPos) (原版 TEXCOORD2 - cb1._m4 再单位化)。
                 // 贴图必须是 Repeat: 之前在 saturate(uv) 里单次采, 一张手推车被拉满整个方块, 所以和原版对不上。
                 float3 vd = normalize(worldPos - _WorldSpaceCameraPos.xyz);
-                float uy = uv.y + uv.y - vd.z * 5.0;
-                float ux = (uv.x + uv.y) - vd.x * 5.0 + 0.02 * sin(uy * 10.0);
-                uy += 0.02 * cos(ux * 30.0);
-                float4 rain = tex2D(_IconTex, float2(ux, uy));
+                float suY = uv.y + uv.y - vd.z * 5.0;
+                float suX = (uv.x + uv.y) - vd.x * 5.0 + 0.02 * sin(suY * 10.0);
+                suY += 0.02 * cos(suX * 30.0);
+                float4 rain = tex2D(_IconTex, float2(suX, suY));
                 // 透明区 RGB 归零: 导出 PNG 透明处残留白色(原版 DXT5 透明区为黑), 不归零会把面抬灰
                 rain.rgb *= rain.a * _HasIcon;
 

@@ -1,7 +1,11 @@
-// 还原自 shader_extract/glsl_exact/Custom__TransportArrowShader__03_PS.glsl。
-// 三点电缆(Start-Middle-End) + 沿线流动的"_线色", _CarColor 用于移动车辆高亮段,
-// _HighlightAmount 抬高亮度(默认 1.2)。cb0 映射: _m2=_Color, _m4/_m5=描边/内色,
-// _m6/_m8=起点/终点, _m10=(线宽, 描边宽, 高亮, 噪声)。
+// 逐指令还原 Custom__TransportArrowShader__03_PS / 04_PS。
+// 形状 = 二次贝塞尔(_Start/_Middle/_End)按 t=0..1 step 0.1 拆 10 段后的折线距离; 颜色按弧长取:
+//   中心线且 fract(弧长*8)>0.8  -> _LineColor 虚线;
+//   距中心 0.01..0.03 的环带(车标) -> _CarColor;
+//   其余 -> _Color; 外圈向 _OutlineColor 过渡, 再按 2*outline+line 淡出。
+// 槽位: _m4=_Color, _m5=_OutlineColor, _m6=_LineColor, _m7=_CarColor,
+//       _m8=_Start, _m10=_End, _m12=_Middle, _m14=(line,outline,noise,side), _m15.x=车标间距。
+// _m2 无证据取恒等 1。
 Shader "Custom/TransportArrowShader"
 {
     Properties
@@ -10,32 +14,32 @@ Shader "Custom/TransportArrowShader"
         _Start ("Start", Vector) = (1,1,1,1)
         _End ("End", Vector) = (1,1,1,1)
         _Middle ("Middle", Vector) = (1,1,1,1)
-        _SideLength ("Side Length", Float) = 0.5
+        _SideLength ("Side Length", Float) = 0.05
         _Noise ("Noise", Float) = 1
         _OutlineColor ("Outline Color", Color) = (1,1,1,1)
         _LineColor ("Line Color", Color) = (1,1,1,1)
         _LineThickness ("Line Thickness", Float) = 0.1
         _OutlineThickness ("Outline Thickness", Float) = 0.1
         _CarColor ("Car Color", Color) = (1,1,1,1)
-        _HighlightAmount ("Highlight Amount", Float) = 1.2
-        _ZTestCable ("_ZTestCable", Float) = 0
-        _IsBehind ("Is behind", Float) = 1
+        _HighlightAmount ("Highlight Amount", Float) = 1
+        _ZTestCable ("ZTest Cable", Float) = 4
+        _IsBehind ("Is Behind", Float) = 0
     }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" }
-
         Pass
         {
-            ZTest Always
+            ZTest LEqual
             ZWrite Off
             Blend SrcAlpha OneMinusSrcAlpha
             ColorMask GBA
-
             CGPROGRAM
+            #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../Common/SdfArrowCommon.cginc"
             #pragma multi_compile __ STEREO_INSTANCING_ON UNITY_SINGLE_PASS_STEREO STEREO_MULTIVIEW_ON STEREO_CUBEMAP_RENDER_ON INSTANCING_ON
             #pragma multi_compile __ FOG_LINEAR FOG_EXP FOG_EXP2 DIRECTIONAL LIGHTPROBE_SH DYNAMICLIGHTMAP_ON LIGHTMAP_ON LIGHTMAP_SHADOW_MIXING DIRLIGHTMAP_COMBINED VERTEXLIGHT_ON POINT SPOT POINT_COOKIE DIRECTIONAL_COOKIE EDITOR_VISUALIZATION SHADOWS_SHADOWMASK SHADOWS_SCREEN SHADOWS_DEPTH SHADOWS_CUBE UNITY_HDR_ON
 
@@ -43,104 +47,117 @@ Shader "Custom/TransportArrowShader"
             float _SideLength; float _Noise;
             float4 _OutlineColor; float4 _LineColor;
             float _LineThickness; float _OutlineThickness;
-            float4 _CarColor; float _HighlightAmount;
-            float _ZTestCable; float _IsBehind;
+            float4 _CarColor; float _HighlightAmount; float _ZTestCable; float _IsBehind;
 
-            struct appdata { float4 vertex : POSITION; float3 uv : TEXCOORD0; float4 color : COLOR; };
-            struct v2f { float4 pos : SV_POSITION; float3 uv : TEXCOORD0; float4 color : TEXCOORD1; };
+            struct appdata { float4 vertex : POSITION; };
+            struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; };
 
-            v2f vert (appdata v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.uv; o.color = v.color; return o; }
-
-            float Hash01(float x) { return frac(sin(round(x)) * 43758.546875); }
-            float2 SdSegT(float2 p, float2 a, float2 b)
+            v2f vert (appdata v)
             {
-                float2 ab = b - a;
-                float t = saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-9));
-                return float2(length(p - (a + ab * t)), t);
+                v2f o;
+                o.pos  = UnityObjectToClipPos(v.vertex);
+                o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                return o;
             }
 
             float4 frag (v2f i) : SV_Target
             {
-                float n1 = Hash01(i.uv.x * 1000.0) - 0.5;
-                float z1 = i.uv.z + n1 * _Noise * 0.005;
-                float2 p = float2(i.uv.x + (Hash01(round(z1 * 10.0) + _Time.y) - 0.5) * _Noise * 0.005, z1);
+                float wx = i.wpos.x, wz = i.wpos.z;
+                float h1 = SdfFractSin(wx * 1000.0);
+                float z1 = wz + h1 * _Noise * 0.005;
+                float h2 = SdfFractSin(z1 * 500.0);
+                float x1 = wx + h2 * _Noise * 0.005;
 
-                float2 a = float2(_Start.x, _Start.y);
-                float2 m = float2(_Middle.x, _Middle.y);
-                float2 b = float2(_End.x, _End.y);
+                float best, arc;
+                SdfBezierPolyline(float2(x1, z1), _Start.xy, _Middle.xy, _End.xy, best, arc);
 
-                float2 s1 = SdSegT(p, a, m);
-                float2 s2 = SdSegT(p, m, b);
-                float d = min(s1.x, s2.x);
-                float t = (s1.x <= s2.x) ? s1.y * 0.5 : 0.5 + s2.y * 0.5;
+                float a  = abs(best);                                   // _212
+                float aa = abs(ddx(a)) + abs(ddy(a));                   // _217
 
-                float aa = abs(ddy(d)) + abs(ddx(d));
+                bool dash  = (frac(arc * 8.0) > 0.8) && (a < _LineThickness * 0.5);   // _218/_227
+                float ph   = frac(arc * 2.5);                           // _219.._221
+                float ph2  = (arc * 2.5 >= 0.0) ? ph : (-ph);           // _247
+                float b0   = (best < 0.0) ? (4.0 - ph2 * 4.0) : (ph2 * 4.0);   // _258 前半
+                float b1   = b0 - (frac(_HighlightAmount * 0.5) * 4.0 + 2.0);
+                float b2   = b1 + 4.0;                                  // _259
+                bool car   = (min(abs(b2), abs(b1)) < 0.3) && (a > 0.01) && (a < 0.03);  // _267
 
-                // 主电缆
-                float covLine  = saturate((_LineThickness - d) / max(aa, 1e-6) + 0.5);
-                float covOuter = saturate((_LineThickness + _OutlineThickness - d) / max(aa, 1e-6) + 0.5);
+                float4 base = car ? _CarColor : (dash ? _LineColor : _Color);   // _274.._277
 
-                // 沿线循环的车辆高亮段 (t 取 _Time 相位, 占 15% 长度)
-                float carPhase = frac(t - _Time.y * 0.6);
-                float covCar   = saturate((0.15 - carPhase) / 0.15 * 3.0) * covLine;
+                float r1   = _OutlineThickness + _LineThickness;         // _280
+                float cov1 = SdfBand(a, r1, aa);                         // _287
+                float4 col = lerp(base, _OutlineColor, cov1);            // _298.._301
 
-                float4 base = lerp(_OutlineColor, _LineColor, covLine);
-                float4 car  = _CarColor * _HighlightAmount;
-                float4 col  = lerp(base, car, covCar);
-                float3 rgb  = col.rgb * _Color.rgb + col.rgb * i.color.rgb;
-                float  alpha = col.a * covOuter * _Color.a;
-                return float4(rgb, alpha);
+                float r2   = _OutlineThickness * 2.0 + _LineThickness;   // _302
+                float cov2 = SdfBand(a, r2, aa);                         // _308
+                float fade = 1.0 - cov2;
+                return float4(col.rgb * fade, col.a * fade);
             }
             ENDCG
         }
-
         Pass
         {
-            ZTest Always
+            ZTest LEqual
             ZWrite Off
             Blend SrcAlpha One
             ColorMask GBA
-
             CGPROGRAM
+            #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../Common/SdfArrowCommon.cginc"
             #pragma multi_compile __ STEREO_INSTANCING_ON UNITY_SINGLE_PASS_STEREO STEREO_MULTIVIEW_ON STEREO_CUBEMAP_RENDER_ON INSTANCING_ON
             #pragma multi_compile __ FOG_LINEAR FOG_EXP FOG_EXP2 DIRECTIONAL LIGHTPROBE_SH DYNAMICLIGHTMAP_ON LIGHTMAP_ON LIGHTMAP_SHADOW_MIXING DIRLIGHTMAP_COMBINED VERTEXLIGHT_ON POINT SPOT POINT_COOKIE DIRECTIONAL_COOKIE EDITOR_VISUALIZATION SHADOWS_SHADOWMASK SHADOWS_SCREEN SHADOWS_DEPTH SHADOWS_CUBE UNITY_HDR_ON
 
             float4 _Color; float4 _Start; float4 _End; float4 _Middle;
+            float _SideLength; float _Noise;
+            float4 _OutlineColor; float4 _LineColor;
             float _LineThickness; float _OutlineThickness;
-            float4 _OutlineColor; float4 _LineColor; float4 _CarColor;
-            float _HighlightAmount; float _Noise; float _SideLength;
-            float _ZTestCable; float _IsBehind;
+            float4 _CarColor; float _HighlightAmount; float _ZTestCable; float _IsBehind;
 
-            struct appdata { float4 vertex : POSITION; float3 uv : TEXCOORD0; float4 color : COLOR; };
-            struct v2f { float4 pos : SV_POSITION; float3 uv : TEXCOORD0; float4 color : TEXCOORD1; };
+            struct appdata { float4 vertex : POSITION; };
+            struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; };
 
-            v2f vert (appdata v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.uv; o.color = v.color; return o; }
-            float2 SdSegT(float2 p, float2 a, float2 b)
+            v2f vert (appdata v)
             {
-                float2 ab = b - a;
-                float t = saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-9));
-                return float2(length(p - (a + ab * t)), t);
+                v2f o;
+                o.pos  = UnityObjectToClipPos(v.vertex);
+                o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                return o;
             }
 
             float4 frag (v2f i) : SV_Target
             {
-                float2 p = float2(i.uv.x, i.uv.z);
-                float2 a = float2(_Start.x, _Start.y);
-                float2 m = float2(_Middle.x, _Middle.y);
-                float2 b = float2(_End.x, _End.y);
-                float2 s1 = SdSegT(p, a, m);
-                float2 s2 = SdSegT(p, m, b);
-                float d = min(s1.x, s2.x);
-                float t = (s1.x <= s2.x) ? s1.y * 0.5 : 0.5 + s2.y * 0.5;
-                float aa = abs(ddy(d)) + abs(ddx(d));
-                float covLine = saturate((_LineThickness - d) / max(aa, 1e-6) + 0.5);
-                float4 col = lerp(_OutlineColor, _LineColor, covLine);
-                float carPhase = frac(t - _Time.y * 0.6);
-                col = lerp(col, _CarColor * _HighlightAmount, saturate((0.15 - carPhase) / 0.15 * 3.0) * covLine);
-                return float4(col.rgb * _Color.rgb, col.a * covLine * _Color.a);
+                float wx = i.wpos.x, wz = i.wpos.z;
+                float h1 = SdfFractSin(wx * 1000.0);
+                float z1 = wz + h1 * _Noise * 0.005;
+                float h2 = SdfFractSin(z1 * 500.0);
+                float x1 = wx + h2 * _Noise * 0.005;
+
+                float best, arc;
+                SdfBezierPolyline(float2(x1, z1), _Start.xy, _Middle.xy, _End.xy, best, arc);
+
+                float a  = abs(best);
+                float aa = abs(ddx(a)) + abs(ddy(a));
+
+                bool dash = (frac(arc * 8.0) > 0.8) && (a < _LineThickness * 0.5);
+                float ph   = frac(arc * 2.5);
+                float ph2  = (arc * 2.5 >= 0.0) ? ph : (-ph);
+                float b0   = (best < 0.0) ? (4.0 - ph2 * 4.0) : (ph2 * 4.0);
+                float b1   = b0 - (frac(_HighlightAmount * 0.5) * 4.0 + 2.0);
+                float b2   = b1 + 4.0;
+                bool car = (min(abs(b2), abs(b1)) < 0.3) && (a > 0.01) && (a < 0.03);
+
+                float4 base = car ? _CarColor : (dash ? _LineColor : _Color);
+
+                float r1   = _OutlineThickness + _LineThickness;
+                float cov1 = SdfBand(a, r1, aa);
+                float4 col = lerp(base, _OutlineColor, cov1);
+                float r2   = _OutlineThickness * 2.0 + _LineThickness;
+                float cov2 = SdfBand(a, r2, aa);
+                float fade = 1.0 - cov2;
+                return float4(col.rgb * fade, col.a * fade);
             }
             ENDCG
         }

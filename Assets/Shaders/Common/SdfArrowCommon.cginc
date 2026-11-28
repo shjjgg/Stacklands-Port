@@ -49,3 +49,38 @@ float SdfBand(float d, float r, float aa)
     return saturate((d - (r - aa * 0.5)) / max(aa, 1e-9));
 }
 #endif
+
+// 二次贝塞尔折线距离 === 原版 TransportArrow/EnergyCable/SewerPipe 的 t=0..1 step 0.1 循环。
+// 返回: best 带符号最近距离, arc 该点沿折线的弧长, len 各段长度累加(_134)。
+void SdfBezierPolyline(float2 p, float2 p0, float2 p1, float2 p2,
+                       out float best, out float arc)
+{
+    best = 100000.0;
+    arc  = 0.0;
+    float acc = 0.0;
+    float t = 0.0;
+    for (int i = 0; i < 12; i++)
+    {
+        if (t > 1.0) break;
+        float t0 = min(t, 1.0);
+        float w0 = 1.0 - t0;
+        float2 a = w0 * w0 * p0 + 2.0 * t0 * w0 * p1 + t0 * t0 * p2;
+        float t1 = min(t + 0.1, 1.0);
+        float w1 = 1.0 - t1;
+        float2 b = w1 * w1 * p0 + 2.0 * t1 * w1 * p1 + t1 * t1 * p2;
+        float2 seg = b - a;
+        float2 rel = p - a;
+        float  l2  = dot(seg, seg);
+        float  s   = saturate(dot(rel, seg) / max(l2, 1e-12));
+        float2 res = rel - seg * s;
+        float  len = sqrt(max(l2, 1e-12));
+        float  sd  = sqrt(dot(res, res)) * ((dot(float2(seg.y, -seg.x), rel) > 0.0) ? 1.0 : -1.0);
+        if (abs(sd) < abs(best))
+        {
+            best = sd;
+            arc  = s * len + acc;
+        }
+        acc += len;
+        t += 0.1;
+    }
+}
