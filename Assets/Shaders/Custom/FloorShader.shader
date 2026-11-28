@@ -82,10 +82,6 @@ Shader "Custom/FloorShader"
                 float py = p.y + n1 * 0.005;
                 float n2 = Hash01(py * 300.0);
                 float px = p.x + n2 * 0.005;
-                float2 uvp = float2(px, py) * 1.5;
-
-                float4 off = tex2D(_OffsetTex, uvp);
-
                 // 石板/格线: 原版 SDF 在 **世界空间 XZ**(TEXCOORD1.xz - 棋盘中心), 半径由 _Rect 给出:
                 //   half=(_Rect.x, _Rect.z), 圆角 r=|_Rect.w|, 世界单位下 dist<0 为板内。
                 // 之前用 uv*1.5 当坐标, 而 _Rect.x=4.3, 永远 dist<0 ⇒ 边界环永远不出现, 这就是"卡牌场没有边框"。

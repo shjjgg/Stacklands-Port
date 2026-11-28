@@ -1,0 +1,703 @@
+[
+ {
+  "shader": "ArrowSdfShader",
+  "ir": {
+   "file": "Custom__ArrowSdfShader__12_PS.ir.txt",
+   "ops": 391,
+   "samples": 3,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 1,
+   "deriv": 2,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/ArrowSdfShader.shader",
+   "samples": 0,
+   "ifs": 4,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "ConflictOutlineSdfShader",
+  "ir": {
+   "file": "Custom__ConflictOutlineSdfShader__12_PS.ir.txt",
+   "ops": 338,
+   "samples": 3,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 1,
+   "deriv": 2,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/ConflictOutlineSdfShader.shader",
+   "samples": 0,
+   "ifs": 0,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "ConveyorArrowShader",
+  "ir": {
+   "file": "Custom__ConveyorArrowShader__12_PS.ir.txt",
+   "ops": 382,
+   "samples": 3,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 1,
+   "deriv": 2,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/ConveyorArrowShader.shader",
+   "samples": 0,
+   "ifs": 4,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "EnergyCableShader",
+  "ir": {
+   "file": "Custom__EnergyCableShader__12_PS.ir.txt",
+   "ops": 483,
+   "samples": 3,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 2,
+   "deriv": 2,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/EnergyCableShader.shader",
+   "samples": 0,
+   "ifs": 4,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "SewerPipeShader",
+  "ir": {
+   "file": "Custom__SewerPipeShader__12_PS.ir.txt",
+   "ops": 410,
+   "samples": 3,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 2,
+   "deriv": 2,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/SewerPipeShader.shader",
+   "samples": 0,
+   "ifs": 6,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "TransportArrowShader",
+  "ir": {
+   "file": "Custom__TransportArrowShader__12_PS.ir.txt",
+   "ops": 434,
+   "samples": 3,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 2,
+   "deriv": 2,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/TransportArrowShader.shader",
+   "samples": 0,
+   "ifs": 4,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "TransportArrowMainlandShader",
+  "ir": {
+   "file": "Custom__TransportArrowMainlandShader__12_PS.ir.txt",
+   "ops": 443,
+   "samples": 3,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 2,
+   "deriv": 2,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/TransportArrowMainlandShader.shader",
+   "samples": 0,
+   "ifs": 6,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "BoosterShader",
+  "ir": {
+   "file": "Custom__BoosterShader__11_PS.ir.txt",
+   "ops": 780,
+   "samples": 9,
+   "srv": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4",
+    "t5"
+   ],
+   "branches": 5,
+   "deriv": 4,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4",
+    "cb5",
+    "cb6"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/BoosterShader.shader",
+   "samples": 3,
+   "ifs": 2,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "BoosterShaderTop",
+  "ir": {
+   "file": "Custom__BoosterShaderTop__11_PS.ir.txt",
+   "ops": 754,
+   "samples": 9,
+   "srv": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4",
+    "t5"
+   ],
+   "branches": 5,
+   "deriv": 4,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4",
+    "cb5",
+    "cb6"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/BoosterShaderTop.shader",
+   "samples": 2,
+   "ifs": 2,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "CardBackShader",
+  "ir": {
+   "file": "Custom__CardBackShader__23_PS.ir.txt",
+   "ops": 693,
+   "samples": 8,
+   "srv": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "branches": 5,
+   "deriv": 0,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4",
+    "cb5",
+    "cb6",
+    "cb7",
+    "cb8"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/CardBackShader.shader",
+   "samples": 2,
+   "ifs": 2,
+   "deriv": 0
+  }
+ },
+ {
+  "shader": "CardShaderTest",
+  "ir": {
+   "file": "Custom__CardShaderTest__23_PS.ir.txt",
+   "ops": 960,
+   "samples": 11,
+   "srv": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4",
+    "t5",
+    "t6",
+    "t7"
+   ],
+   "branches": 7,
+   "deriv": 4,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4",
+    "cb5",
+    "cb6",
+    "cb7",
+    "cb8"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/CardShaderTest.shader",
+   "samples": 5,
+   "ifs": 7,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "GenericCardShader",
+  "ir": {
+   "file": "Custom__GenericCardShader__23_PS.ir.txt",
+   "ops": 706,
+   "samples": 7,
+   "srv": [
+    "t0",
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "branches": 5,
+   "deriv": 2,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4",
+    "cb5",
+    "cb6",
+    "cb7",
+    "cb8"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/GenericCardShader.shader",
+   "samples": 0,
+   "ifs": 2,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "StatusBar",
+  "ir": {
+   "file": "Custom__StatusBar__11_PS.ir.txt",
+   "ops": 732,
+   "samples": 7,
+   "srv": [
+    "t0",
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "branches": 5,
+   "deriv": 6,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4",
+    "cb5",
+    "cb6"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/StatusBar.shader",
+   "samples": 1,
+   "ifs": 2,
+   "deriv": 6
+  }
+ },
+ {
+  "shader": "GridShader",
+  "ir": {
+   "file": "Custom__GridShader__04_PS.ir.txt",
+   "ops": 652,
+   "samples": 6,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 5,
+   "deriv": 0,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/GridShader.shader",
+   "samples": 0,
+   "ifs": 0,
+   "deriv": 0
+  }
+ },
+ {
+  "shader": "FloorShader",
+  "ir": {
+   "file": "Custom__FloorShader__10_PS.ir.txt",
+   "ops": 396,
+   "samples": 3,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 1,
+   "deriv": 4,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4",
+    "cb5",
+    "cb6"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/FloorShader.shader",
+   "samples": 4,
+   "ifs": 2,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "FloorShaderForest",
+  "ir": {
+   "file": "Custom__FloorShaderForest__10_PS.ir.txt",
+   "ops": 349,
+   "samples": 3,
+   "srv": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "branches": 1,
+   "deriv": 2,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4",
+    "cb5",
+    "cb6"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/FloorShaderForest.shader",
+   "samples": 2,
+   "ifs": 2,
+   "deriv": 2
+  }
+ },
+ {
+  "shader": "FloorShaderIsland",
+  "ir": {
+   "file": "Custom__FloorShaderIsland__19_PS.ir.txt",
+   "ops": 462,
+   "samples": 4,
+   "srv": [
+    "t0",
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "branches": 2,
+   "deriv": 4,
+   "cb": [
+    "cb0",
+    "cb1",
+    "cb2",
+    "cb3",
+    "cb4"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/FloorShaderIsland.shader",
+   "samples": 2,
+   "ifs": 3,
+   "deriv": 4
+  }
+ },
+ {
+  "shader": "SpiritImageEffect",
+  "ir": {
+   "file": "Custom__SpiritImageEffect__01_PS.ir.txt",
+   "ops": 44,
+   "samples": 1,
+   "srv": [
+    "t0"
+   ],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0",
+    "cb1"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/SpiritImageEffect.shader",
+   "samples": 1,
+   "ifs": 0,
+   "deriv": 0
+  }
+ },
+ {
+  "shader": "SpiritTransitionEffect",
+  "ir": {
+   "file": "Custom__SpiritTransitionEffect__01_PS.ir.txt",
+   "ops": 45,
+   "samples": 4,
+   "srv": [
+    "t0"
+   ],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Custom/SpiritTransitionEffect.shader",
+   "samples": 4,
+   "ifs": 0,
+   "deriv": 0
+  }
+ },
+ {
+  "shader": "Sprites/BackgroundShader",
+  "ir": {
+   "file": "Sprites__BackgroundShader__01_PS.ir.txt",
+   "ops": 55,
+   "samples": 1,
+   "srv": [
+    "t0"
+   ],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0"
+   ]
+  },
+  "port": null
+ },
+ {
+  "shader": "Sprites/SpriteOnTop",
+  "ir": {
+   "file": "Sprites__SpriteOnTop__02_PS.ir.txt",
+   "ops": 44,
+   "samples": 1,
+   "srv": [
+    "t0"
+   ],
+   "branches": 0,
+   "deriv": 0,
+   "cb": []
+  },
+  "port": null
+ },
+ {
+  "shader": "Sprites/StatusEffectSpriteShader",
+  "ir": {
+   "file": "Sprites__StatusEffectSpriteShader__02_PS.ir.txt",
+   "ops": 77,
+   "samples": 1,
+   "srv": [
+    "t0"
+   ],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0",
+    "cb1"
+   ]
+  },
+  "port": null
+ },
+ {
+  "shader": "Sprites/CombatCircleSpriteShader2",
+  "ir": {
+   "file": "Sprites__CombatCircleSpriteShader2__02_PS.ir.txt",
+   "ops": 56,
+   "samples": 1,
+   "srv": [
+    "t0"
+   ],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0"
+   ]
+  },
+  "port": null
+ },
+ {
+  "shader": "Unlit__CardopediaBackgroundShader",
+  "ir": {
+   "file": "Unlit__CardopediaBackgroundShader__01_PS.ir.txt",
+   "ops": 70,
+   "samples": 0,
+   "srv": [],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0"
+   ]
+  },
+  "port": {
+   "file": "Assets/Shaders/Unlit/CardopediaBackgroundShader.shader",
+   "samples": 0,
+   "ifs": 1,
+   "deriv": 0
+  }
+ },
+ {
+  "shader": "Transition/Cities",
+  "ir": {
+   "file": "Transition__Cities__01_PS.ir.txt",
+   "ops": 211,
+   "samples": 2,
+   "srv": [
+    "t0"
+   ],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0",
+    "cb1"
+   ]
+  },
+  "port": null
+ },
+ {
+  "shader": "Transition/Default",
+  "ir": {
+   "file": "Transition__Default__01_PS.ir.txt",
+   "ops": 54,
+   "samples": 0,
+   "srv": [],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0"
+   ]
+  },
+  "port": null
+ },
+ {
+  "shader": "Transition/Energy",
+  "ir": {
+   "file": "Transition__Energy__01_PS.ir.txt",
+   "ops": 59,
+   "samples": 0,
+   "srv": [],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0"
+   ]
+  },
+  "port": null
+ },
+ {
+  "shader": "Transition/Spirit",
+  "ir": {
+   "file": "Transition__Spirit__01_PS.ir.txt",
+   "ops": 68,
+   "samples": 0,
+   "srv": [],
+   "branches": 0,
+   "deriv": 0,
+   "cb": [
+    "cb0",
+    "cb1"
+   ]
+  },
+  "port": null
+ }
+]

@@ -131,7 +131,7 @@ Shader "Custom/StatusBar"
 
             float4 frag(v2f i) : SV_Target
             {
-                float3 albedo = _Color.rgb * tex2D(_MainTex, i.uv).a;
+                float3 albedo = _Color.rgb;   // base 变体 26_PS 无任何采样, 加色 pass 同样重算同一 albedo
                 float4 col = SokpopShadeAdd(albedo, _Glossiness, _Metallic, normalize(i.worldNormal), i.worldPos);
                 col.a = 0.0;
                 return col;
