@@ -1,6 +1,11 @@
-// 还原自 shader_extract/glsl_exact/Custom__TransportArrowMainlandShader__03_PS.glsl。
-// 大陆区版本: 三点电缆 + _Middle 处呼吸圆头(_CircleNoise 控制抖动), 无车辆段。
-// cb0: _m2=_Color, _m4/_m5=描边/内色, _m6/_m8=起点/终点, _m10=(线宽, 描边宽, 高亮, 噪声)。
+// 逐指令还原 Custom__TransportArrowMainlandShader__03_PS / 04_PS。
+// 形状: 二次贝塞尔(_Start/_Middle/_End) 折线, t=0..1 step 0.1 共 11 段, 带符号距离取最近段 + 同步累加弧长。
+// 图案: 双级哈希 sin(d*125)/sin(d*31250)*_CircleNoise 交叉 -> sin*sin > 0.15 出"轮/环点"掩码,
+//       掩码内取 _CircleColor, 否则 _Color; _IsBehind>0.5 时两者都取 _Color(原版 _m15 槽)。
+// 半径: 内层 r1=line+outline 向 _OutlineColor 收(原版 _m5 / behind 时 _m16), 外层 r2=2*outline+line 淡出。
+// 槽位: _m4=_Color, _m5=_OutlineColor, _m6=_CircleColor, _m7=Start, _m9=End, _m11=Middle,
+//       _m13=(line,outline,noise,highlight), _m14=(CircleNoise,IsBehind,...)。
+// _m15/_m16 无属性硬证 → 取 _Color/_OutlineColor 的同值(材质已按 Front/Behind 分色)。_m2 取恒等 1。
 Shader "Custom/TransportArrowMainlandShader"
 {
     Properties
@@ -9,131 +14,196 @@ Shader "Custom/TransportArrowMainlandShader"
         _Start ("Start", Vector) = (1,1,1,1)
         _End ("End", Vector) = (1,1,1,1)
         _Middle ("Middle", Vector) = (1,1,1,1)
-        _SideLength ("Side Length", Float) = 0.5
+        _SideLength ("Side Length", Float) = 0.05
         _Noise ("Noise", Float) = 1
         _OutlineColor ("Outline Color", Color) = (1,1,1,1)
-        _LineThickness ("Line Thickness", Float) = 0.1
-        _OutlineThickness ("Outline Thickness", Float) = 0.1
+        _LineThickness ("Line Thickness", Float) = 0.01
+        _OutlineThickness ("Outline Thickness", Float) = 0.02
         _CircleColor ("Circle Color", Color) = (1,1,1,1)
         _CircleNoise ("Circle Noise", Float) = 1
         _HighlightAmount ("Highlight Amount", Float) = 1.2
+        _CarColor ("Car Color", Color) = (1,1,1,1)
+        _ThickColor ("Thick Color", Color) = (1,1,1,1)
         _ZTestCable ("_ZTestCable", Float) = 0
-        _IsBehind ("Is behind", Float) = 1
+        _IsBehind ("Is Behind", Float) = 1
     }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" }
-
         Pass
         {
             ZTest Always
             ZWrite Off
             Blend SrcAlpha OneMinusSrcAlpha
             ColorMask GBA
-
             CGPROGRAM
+            #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../Common/SdfArrowCommon.cginc"
             #pragma multi_compile __ STEREO_INSTANCING_ON UNITY_SINGLE_PASS_STEREO STEREO_MULTIVIEW_ON STEREO_CUBEMAP_RENDER_ON INSTANCING_ON
             #pragma multi_compile __ FOG_LINEAR FOG_EXP FOG_EXP2 DIRECTIONAL LIGHTPROBE_SH DYNAMICLIGHTMAP_ON LIGHTMAP_ON LIGHTMAP_SHADOW_MIXING DIRLIGHTMAP_COMBINED VERTEXLIGHT_ON POINT SPOT POINT_COOKIE DIRECTIONAL_COOKIE EDITOR_VISUALIZATION SHADOWS_SHADOWMASK SHADOWS_SCREEN SHADOWS_DEPTH SHADOWS_CUBE UNITY_HDR_ON
 
             float4 _Color; float4 _Start; float4 _End; float4 _Middle;
             float _SideLength; float _Noise;
-            float4 _OutlineColor; float _LineThickness; float _OutlineThickness;
+            float4 _OutlineColor;
+            float _LineThickness; float _OutlineThickness;
             float4 _CircleColor; float _CircleNoise; float _HighlightAmount;
+            float4 _CarColor; float4 _ThickColor;
             float _ZTestCable; float _IsBehind;
 
-            struct appdata { float4 vertex : POSITION; float3 uv : TEXCOORD0; float4 color : COLOR; };
-            struct v2f { float4 pos : SV_POSITION; float3 uv : TEXCOORD0; float4 color : TEXCOORD1; };
+            struct appdata { float4 vertex : POSITION; };
+            struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; };
 
-            v2f vert (appdata v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.uv; o.color = v.color; return o; }
-
-            float Hash01(float x) { return frac(sin(round(x)) * 43758.546875); }
-            float2 SdSegT(float2 p, float2 a, float2 b)
+            v2f vert (appdata v)
             {
-                float2 ab = b - a;
-                float t = saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-9));
-                return float2(length(p - (a + ab * t)), t);
+                v2f o;
+                o.pos  = UnityObjectToClipPos(v.vertex);
+                o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                return o;
+            }
+
+            // 原版折线: t 从 0 到 >1 步长 0.1, 每段二次贝塞尔 _Start/_Middle/_End
+            void MainlandPolyline(float2 p, float2 a, float2 m, float2 b, out float dOut, out float arcOut)
+            {
+                float best = 1e5f, arc = 0.0f, acc = 0.0f;
+                for (int i = 0; i < 11; i++)
+                {
+                    float t0 = min((float)i * 0.1f, 1.0f);
+                    float t1 = min((float)i * 0.1f + 0.1f, 1.0f);
+                    float2 p0 = (1.0f - t0) * (1.0f - t0) * a + t0 * (1.0f - t0) * m + t0 * t0 * b;
+                    float2 p1 = (1.0f - t1) * (1.0f - t1) * a + t1 * (1.0f - t1) * m + t1 * t1 * b;
+                    float2 seg = p1 - p0;
+                    float2 rel = p - p0;
+                    float len2 = dot(seg, seg);
+                    float t    = clamp(dot(rel, seg) / max(len2, 1e-12f), 0.0f, 1.0f);
+                    float2 res = rel - t * seg;
+                    float dist = length(res) * (dot(float2(seg.y, -seg.x), rel) > 0.0f ? 1.0f : -1.0f);
+                    float len  = sqrt(len2);
+                    if (abs(dist) < abs(best)) { best = dist; arc = acc + t * len; }
+                    acc += len;
+                }
+                dOut = abs(best);
+                arcOut = arc;
             }
 
             float4 frag (v2f i) : SV_Target
             {
-                float n1 = Hash01(i.uv.x * 1000.0) - 0.5;
-                float z1 = i.uv.z + n1 * _Noise * 0.005;
-                float2 p = float2(i.uv.x + (Hash01(round(z1 * 10.0) + _Time.y) - 0.5) * _Noise * 0.005, z1);
+                float2 p; SdfJitter(i.wpos.x, i.wpos.z, _Noise, _Time.y, p);
+                float d, arc;
+                MainlandPolyline(p, _Start.xy, _Middle.xy, _End.xy, d, arc);
 
-                float2 a = float2(_Start.x, _Start.y);
-                float2 m = float2(_Middle.x, _Middle.y);
-                float2 b = float2(_End.x, _End.y);
+                float aa = abs(ddy(d)) + abs(ddx(d));            // _215
+                bool behind = _IsBehind > 0.5;                   // _218
 
-                float2 s1 = SdSegT(p, a, m);
-                float2 s2 = SdSegT(p, m, b);
-                float d = min(s1.x, s2.x);
+                float d125   = d * 125.0f;                       // _236
+                float arc125 = arc * 125.0f;                     // _237
+                float h1 = SdfFractSin(d * 31250.0f) * _CircleNoise;      // _243/_246
+                float u1 = arc125 + h1 * 0.005f;                          // _247
+                float h2 = SdfFractSin(u1 * 250.0f) * _CircleNoise;       // _253/_254
+                float u2 = (d125 + h2 * 0.005f) * 0.8f;                   // _256
+                bool circle = (sin(u1) * sin(u2)) > 0.15f;                // _259/_260
 
-                // 中点呼吸圆: 半径随 _CircleNoise 抖动
-                float rCircle = _LineThickness * 1.8 + (Hash01(round(_Time.y * 4.0)) - 0.5) * _CircleNoise * 0.05;
-                float dCircle = length(p - m) - rCircle;
-                float covCircle = saturate(-dCircle / max(abs(ddx(dCircle)) + abs(ddy(dCircle)), 1e-6) + 0.5);
+                float4 col = behind ? _Color : (circle ? _CircleColor : _Color);   // _271.._274
+                float4 tgt = behind ? _OutlineColor : _OutlineColor;               // _m16/_m5
 
-                float aa = abs(ddy(d)) + abs(ddx(d));
-                float covLine  = saturate((_LineThickness - d) / max(aa, 1e-6) + 0.5);
-                float covOuter = saturate((_LineThickness + _OutlineThickness - d) / max(aa, 1e-6) + 0.5);
+                float r1   = _OutlineThickness + _LineThickness;                   // _279
+                float cov1 = SdfBand(d, r1, aa);                                   // _286
+                float4 col2 = lerp(col, tgt, cov1);                                // _307.._310
 
-                float4 col = lerp(_OutlineColor, _Color, covLine);
-                float4 cc  = _CircleColor * _HighlightAmount;
-                col = lerp(col, cc, covCircle);
-
-                float3 rgb = col.rgb * _Color.rgb + col.rgb * i.color.rgb;
-                float  alpha = col.a * max(covOuter, covCircle) * _Color.a;
-                return float4(rgb, alpha);
+                float r2   = _OutlineThickness * 2.0f + _LineThickness;            // _311
+                float cov2 = SdfBand(d, r2, aa);                                   // _317
+                float fade = 1.0f - cov2;                                          // _322.._324
+                return float4(col2.rgb * fade, col2.a * fade);
             }
             ENDCG
         }
-
         Pass
         {
             ZTest Always
             ZWrite Off
             Blend SrcAlpha One
             ColorMask GBA
-
             CGPROGRAM
+            #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../Common/SdfArrowCommon.cginc"
             #pragma multi_compile __ STEREO_INSTANCING_ON UNITY_SINGLE_PASS_STEREO STEREO_MULTIVIEW_ON STEREO_CUBEMAP_RENDER_ON INSTANCING_ON
             #pragma multi_compile __ FOG_LINEAR FOG_EXP FOG_EXP2 DIRECTIONAL LIGHTPROBE_SH DYNAMICLIGHTMAP_ON LIGHTMAP_ON LIGHTMAP_SHADOW_MIXING DIRLIGHTMAP_COMBINED VERTEXLIGHT_ON POINT SPOT POINT_COOKIE DIRECTIONAL_COOKIE EDITOR_VISUALIZATION SHADOWS_SHADOWMASK SHADOWS_SCREEN SHADOWS_DEPTH SHADOWS_CUBE UNITY_HDR_ON
 
             float4 _Color; float4 _Start; float4 _End; float4 _Middle;
-            float _LineThickness; float _OutlineThickness; float4 _OutlineColor;
+            float _SideLength; float _Noise;
+            float4 _OutlineColor;
+            float _LineThickness; float _OutlineThickness;
             float4 _CircleColor; float _CircleNoise; float _HighlightAmount;
-            float _Noise; float _SideLength; float _ZTestCable; float _IsBehind;
+            float4 _CarColor; float4 _ThickColor;
+            float _ZTestCable; float _IsBehind;
 
-            struct appdata { float4 vertex : POSITION; float3 uv : TEXCOORD0; float4 color : COLOR; };
-            struct v2f { float4 pos : SV_POSITION; float3 uv : TEXCOORD0; float4 color : TEXCOORD1; };
+            struct appdata { float4 vertex : POSITION; };
+            struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; };
 
-            v2f vert (appdata v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.uv; o.color = v.color; return o; }
-            float2 SdSegT(float2 p, float2 a, float2 b)
+            v2f vert (appdata v)
             {
-                float2 ab = b - a;
-                float t = saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-9));
-                return float2(length(p - (a + ab * t)), t);
+                v2f o;
+                o.pos  = UnityObjectToClipPos(v.vertex);
+                o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                return o;
+            }
+
+            void MainlandPolyline(float2 p, float2 a, float2 m, float2 b, out float dOut, out float arcOut)
+            {
+                float best = 1e5f, arc = 0.0f, acc = 0.0f;
+                for (int i = 0; i < 11; i++)
+                {
+                    float t0 = min((float)i * 0.1f, 1.0f);
+                    float t1 = min((float)i * 0.1f + 0.1f, 1.0f);
+                    float2 p0 = (1.0f - t0) * (1.0f - t0) * a + t0 * (1.0f - t0) * m + t0 * t0 * b;
+                    float2 p1 = (1.0f - t1) * (1.0f - t1) * a + t1 * (1.0f - t1) * m + t1 * t1 * b;
+                    float2 seg = p1 - p0;
+                    float2 rel = p - p0;
+                    float len2 = dot(seg, seg);
+                    float t    = clamp(dot(rel, seg) / max(len2, 1e-12f), 0.0f, 1.0f);
+                    float2 res = rel - t * seg;
+                    float dist = length(res) * (dot(float2(seg.y, -seg.x), rel) > 0.0f ? 1.0f : -1.0f);
+                    float len  = sqrt(len2);
+                    if (abs(dist) < abs(best)) { best = dist; arc = acc + t * len; }
+                    acc += len;
+                }
+                dOut = abs(best);
+                arcOut = arc;
             }
 
             float4 frag (v2f i) : SV_Target
             {
-                float2 p = float2(i.uv.x, i.uv.z);
-                float2 a = float2(_Start.x, _Start.y);
-                float2 m = float2(_Middle.x, _Middle.y);
-                float2 b = float2(_End.x, _End.y);
-                float d = min(SdSegT(p, a, m).x, SdSegT(p, m, b).x);
-                float dCircle = length(p - m) - _LineThickness * 1.8;
-                float covLine = saturate((_LineThickness - d) / max(abs(ddy(d)) + abs(ddx(d)), 1e-6) + 0.5);
-                float covCircle = saturate(-dCircle / max(abs(ddx(dCircle)) + abs(ddy(dCircle)), 1e-6) + 0.5);
-                float4 col = lerp(_OutlineColor, _Color, covLine);
-                col = lerp(col, _CircleColor * _HighlightAmount, covCircle);
-                return float4(col.rgb * _Color.rgb, col.a * max(covLine, covCircle) * _Color.a);
+                float2 p; SdfJitter(i.wpos.x, i.wpos.z, _Noise, _Time.y, p);
+                float d, arc;
+                MainlandPolyline(p, _Start.xy, _Middle.xy, _End.xy, d, arc);
+
+                float aa = abs(ddy(d)) + abs(ddx(d));
+                bool behind = _IsBehind > 0.5;
+
+                float d125   = d * 125.0f;
+                float arc125 = arc * 125.0f;
+                float h1 = SdfFractSin(d * 31250.0f) * _CircleNoise;
+                float u1 = arc125 + h1 * 0.005f;
+                float h2 = SdfFractSin(u1 * 250.0f) * _CircleNoise;
+                float u2 = (d125 + h2 * 0.005f) * 0.8f;
+                bool circle = (sin(u1) * sin(u2)) > 0.15f;
+
+                float4 col = behind ? _Color : (circle ? _CircleColor : _Color);
+                float4 tgt = _OutlineColor;
+
+                float r1   = _OutlineThickness + _LineThickness;
+                float cov1 = SdfBand(d, r1, aa);
+                float4 col2 = lerp(col, tgt, cov1);
+
+                float r2   = _OutlineThickness * 2.0f + _LineThickness;
+                float cov2 = SdfBand(d, r2, aa);
+                float fade = 1.0f - cov2;
+                return float4(col2.rgb * fade, col2.a * fade);
             }
             ENDCG
         }
