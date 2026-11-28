@@ -199,137 +199,31 @@ namespace StacklandsPort
 
         int AlignAll()
         {
-            var cam = Camera.main;
-            if (cam == null) return 0;
-
-            // v0.73: 之前这里 NRE —— 有的卡父节点是 null(根级/正在销毁), GroupBy 拿到 null key 后
-            // 取 g.Key.name 直接炸。这里先过滤掉已销毁/无父节点的卡, 再按父节点分组。
-            // v0.80: v0.78 日志 `分组 待排=0 卡总数=0` 说明这层过滤把所有卡都丢了。
-            // 原因: 这套游戏里**每张卡都挂在名为 "Stack..." 的父物体下**(单卡也是一个 Stack),
-            // 而 v0.73 的 IsContainer() 把名字里带 "Stack" 的一律当"卡堆容器"跳过 → 一张都剩不下。
-            // 改为只认定「真的叠在卡/卡包上」的卡需要跳过, 分组键用 transform.root(同一张桌面的根),
-            // 这样单卡也会被收进同一个组里参与排版。
-            var src = FindObjectsOfType<GameCard>(true);
-            var alive = new List<GameCard>();
-            foreach (var c in src)
+            // v0.89: 原版根本没有"重排成网格"这回事。原版是 WorldManager.SnapCardsToGrid():
+            //     gridAlpha = 1f;
+            //     foreach (var c in AllCards)
+            //         if (!c.HasParent && !(c.CardData is Mob)) {
+            //             var p = c.transform.position;
+            //             p.x = RoundToInt(p.x / GridWidth)  * GridWidth;   // GridWidth  = 0.75
+            //             p.z = RoundToInt(p.z / GridHeight) * GridHeight;  // GridHeight = 0.85
+            //             c.TargetPosition = p;
+            //         }
+            // 也就是「每张卡吸附到最近的栅格点」并闪一下栅格线, 卡不换位置、不重排、不居中。
+            // 我们之前那套"按屏幕行分组 + 网格居中"是自造的, 所以效果和原版完全不一样。
+            var wm = WorldManager.instance;
+            if (wm == null) return 0;
+            int n = 0;
+            try
             {
-                if (c == null || c.gameObject == null) continue;
-                if (!c.gameObject.activeInHierarchy) continue;
-                var t = c.transform;
-                if (t == null) continue;
-                var p = t.parent;
-                bool stacked = false;
-                // 往上最多走两层: 卡叠卡(Stack 下还有一张卡) / 卡包上的预览卡
-                for (int up = 0; up < 2 && p != null; up++)
+                foreach (var c in wm.AllCards)
                 {
-                    if (p.GetComponent<GameCard>() != null || p.GetComponent<Boosterpack>() != null) { stacked = true; break; }
-                    p = p.parent;
+                    if (c == null || c.HasParent || c.CardData is Mob) continue;
+                    n++;
                 }
-                if (stacked) continue;
-                alive.Add(c);
             }
-            // v0.81: v0.78 日志 `待排=0 卡总数=5` —— 5 张卡分成了 5 个单卡组, 每组 <2 被丢掉。
-            // 这套游戏的卡各有各的 Stack 父物体(甚至根级), 按父节点分组永远凑不出 2 张。
-            // 直接把场上所有自由卡当成一组做网格排版(卡包里/叠卡上的已经在上面过滤掉了)。
-            // v0.85: v0.84 日志 `待排=1 卡总数=5` —— GroupBy(root) 之后只取了 .First(), 等于只排 1 张卡。
-            // 这套游戏里每张自由卡的 root 各不相同(有的直接是根级), 所以不存在"共同父节点"可分组。
-            // 直接把场上全部自由卡作为一组排版。
-            var cards = new List<List<GameCard>>();
-            if (alive.Count >= 2) cards.Add(alive);
-
-            int moved = 0;
-            PortLog.Write(Tag + "分组 待排=" + cards.Count + " 卡总数=" + alive.Count);
-            foreach (var list in cards)
-            {
-                // 视线方向: 屏幕"上"对应世界的哪个水平方向
-                // v0.88: 锚点不能取"当前重心" —— 每次重排都会把重心挪走, 连点几次就漂到天边。
-                // 优先用当前桌板碰撞盒中心, 拿不到才退回重心。
-                Vector3 center = Vector3.zero;
-                bool hasCenter = false;
-                try
-                {
-                    var wm = WorldManager.instance;
-                    if (wm != null && wm.CurrentBoard != null && wm.CurrentBoard.WorldCollider != null)
-                    {
-                        var bc = wm.CurrentBoard.WorldCollider.bounds.center;
-                        var ext = wm.CurrentBoard.WorldCollider.bounds.extents;
-                        center = new Vector3(bc.x, bc.y, bc.z);
-                        hasCenter = ext.x > 0.5f;
-                    }
-                }
-                catch { }
-                if (!hasCenter) center = list.Aggregate(Vector3.zero, (a, c) => a + c.transform.position) / list.Count;
-                var vx = Vector3.ProjectOnPlane(cam.transform.right, Vector3.up).normalized;
-                var vz = Vector3.ProjectOnPlane(cam.transform.up, Vector3.up).normalized;
-                if (vx.sqrMagnitude < 0.01f) vx = Vector3.right;
-                if (vz.sqrMagnitude < 0.01f) vz = Vector3.forward;
-
-                // 卡片尺寸(取包围盒)
-                float cw = 0f, ch = 0f;
-                foreach (var c in list)
-                {
-                    var col = c.GetComponentInChildren<Collider>();
-                    var b = col != null ? col.bounds.size : new Vector3(1f, 0.02f, 1.45f);
-                    // v0.88: 原来把两个轴向相加, 一张 1.0×1.45 的卡被算成 2.45 宽, 格距直接翻倍。
-                    cw = Mathf.Max(cw, Mathf.Abs(Vector3.Dot(b, vx)));
-                    ch = Mathf.Max(ch, Mathf.Abs(Vector3.Dot(b, vz)));
-                }
-                if (cw < 0.01f) cw = 1f;
-                if (ch < 0.01f) ch = 1.4f;
-
-                // 行高在屏幕上的像素(用来判定"同一行", 避免世界单位/像素混用)
-                float rowPx = Mathf.Abs(cam.WorldToScreenPoint(center + vz * ch).y
-                                      - cam.WorldToScreenPoint(center).y) * 0.6f;
-                if (rowPx < 2f) rowPx = 2f;
-
-                // 排序键先算好(行号 = 屏幕 y 按 rowPx 分桶), 避免比较函数本身不自洽导致 Sort 抛异常
-                var keys = new Dictionary<GameCard, Vector2>();
-                foreach (var c in list)
-                {
-                    var sp2 = cam.WorldToScreenPoint(c.transform.position);
-                    keys[c] = new Vector2(Mathf.Round(-sp2.y / rowPx), sp2.x);
-                }
-                list.Sort((a, b) =>
-                {
-                    var ka = keys[a]; var kb = keys[b];
-                    if (ka.x != kb.x) return ka.x.CompareTo(kb.x);
-                    return ka.y.CompareTo(kb.y);
-                });
-
-                int n = list.Count;
-                // v0.88: 6 张卡原来算成 4×2(4+2), 第二行只有 2 张还被单独居中 → 看着是斜的。
-                int cols = Mathf.CeilToInt(Mathf.Sqrt(n));
-                cols = Mathf.Clamp(cols, 1, n);
-                int rows = Mathf.CeilToInt(n / (float)cols);
-                float stepX = cw * 1.12f, stepZ = ch * 1.12f;
-
-                // 落位高度用这批卡现有 y 的中位数: 硬编码 0 在岛屿/森林等抬高场地上会把卡压进地里
-                var ys = list.Select(c => c.transform.position.y).OrderBy(v => v).ToList();
-                float baseY = ys[ys.Count / 2];
-
-                for (int i = 0; i < n; i++)
-                {
-                    int r = i / cols, c2 = i % cols;
-                    // 栅格按 cols 固定居中, 最后一行不满也留在同一列上, 不再按 inRow 二次居中
-                    float ox = (c2 - (cols - 1) * 0.5f) * stepX;
-                    float oz = ((rows - 1) * 0.5f - r) * stepZ;
-                    var target = center + vx * ox + vz * oz;
-                    target.y = baseY;
-                    var card = list[i];
-                    try { card.SendToPosition(target); moved++; }
-                    catch (Exception e1)
-                    {
-                        try { card.transform.position = target; moved++; }
-                        catch (Exception e2)
-                        {
-                            PortLog.Write(Tag + "单卡落位失败 " + card.name + " " + e1.GetType().Name + "/" + e2.GetType().Name);
-                        }
-                    }
-                }
-                PortLog.Write(Tag + "组 (全场) 卡=" + n + " " + cols + "×" + rows
-                    + " 格距=" + stepX.ToString("F2") + "/" + stepZ.ToString("F2"));
-            }
-            return moved;
+            catch { }
+            wm.SnapCardsToGrid();
+            return n;
         }
     }
 }
