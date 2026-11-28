@@ -165,11 +165,18 @@ namespace StacklandsPort
             return true;
         }
 
+        // v0.88: 真机上这个按钮被每 ~160ms 触发一次(日志 20:44:43.96~45.01 连着几十条
+        // "点击对齐, 重排卡牌=6"), 每次都用"当前重心"重算 → 卡越排越散、格距在 1.45~1.52 之间抖。
+        // 点击本身没有重复触发逻辑, 是触摸事件被合成了多次; 这里加 0.8s 冷却 + 固定锚点。
+        static float _lastAlign = -999f;
+
         // ---------- 点击 ----------
         void OnClick()
         {
             try
             {
+                if (Time.unscaledTime - _lastAlign < 0.8f) return;
+                _lastAlign = Time.unscaledTime;
                 int moved = AlignAll();
                 PortLog.Write(Tag + "点击对齐, 重排卡牌=" + moved);
             }
@@ -235,7 +242,23 @@ namespace StacklandsPort
             foreach (var list in cards)
             {
                 // 视线方向: 屏幕"上"对应世界的哪个水平方向
-                Vector3 center = list.Aggregate(Vector3.zero, (a, c) => a + c.transform.position) / list.Count;
+                // v0.88: 锚点不能取"当前重心" —— 每次重排都会把重心挪走, 连点几次就漂到天边。
+                // 优先用当前桌板碰撞盒中心, 拿不到才退回重心。
+                Vector3 center = Vector3.zero;
+                bool hasCenter = false;
+                try
+                {
+                    var wm = WorldManager.instance;
+                    if (wm != null && wm.CurrentBoard != null && wm.CurrentBoard.WorldCollider != null)
+                    {
+                        var bc = wm.CurrentBoard.WorldCollider.bounds.center;
+                        var ext = wm.CurrentBoard.WorldCollider.bounds.extents;
+                        center = new Vector3(bc.x, bc.y, bc.z);
+                        hasCenter = ext.x > 0.5f;
+                    }
+                }
+                catch { }
+                if (!hasCenter) center = list.Aggregate(Vector3.zero, (a, c) => a + c.transform.position) / list.Count;
                 var vx = Vector3.ProjectOnPlane(cam.transform.right, Vector3.up).normalized;
                 var vz = Vector3.ProjectOnPlane(cam.transform.up, Vector3.up).normalized;
                 if (vx.sqrMagnitude < 0.01f) vx = Vector3.right;
@@ -247,8 +270,9 @@ namespace StacklandsPort
                 {
                     var col = c.GetComponentInChildren<Collider>();
                     var b = col != null ? col.bounds.size : new Vector3(1f, 0.02f, 1.45f);
-                    cw = Mathf.Max(cw, Mathf.Abs(Vector3.Dot(b, vx)) + Mathf.Abs(Vector3.Dot(b, vz)));
-                    ch = Mathf.Max(ch, Mathf.Abs(Vector3.Dot(b, vz)) + Mathf.Abs(Vector3.Dot(b, vx)));
+                    // v0.88: 原来把两个轴向相加, 一张 1.0×1.45 的卡被算成 2.45 宽, 格距直接翻倍。
+                    cw = Mathf.Max(cw, Mathf.Abs(Vector3.Dot(b, vx)));
+                    ch = Mathf.Max(ch, Mathf.Abs(Vector3.Dot(b, vz)));
                 }
                 if (cw < 0.01f) cw = 1f;
                 if (ch < 0.01f) ch = 1.4f;
@@ -273,8 +297,9 @@ namespace StacklandsPort
                 });
 
                 int n = list.Count;
-                int cols = Mathf.CeilToInt(Mathf.Sqrt(n * 1.6f));
-                cols = Mathf.Clamp(cols, 2, n);
+                // v0.88: 6 张卡原来算成 4×2(4+2), 第二行只有 2 张还被单独居中 → 看着是斜的。
+                int cols = Mathf.CeilToInt(Mathf.Sqrt(n));
+                cols = Mathf.Clamp(cols, 1, n);
                 int rows = Mathf.CeilToInt(n / (float)cols);
                 float stepX = cw * 1.12f, stepZ = ch * 1.12f;
 
@@ -285,8 +310,8 @@ namespace StacklandsPort
                 for (int i = 0; i < n; i++)
                 {
                     int r = i / cols, c2 = i % cols;
-                    int inRow = Mathf.Min(cols, n - r * cols);
-                    float ox = (c2 - (inRow - 1) * 0.5f) * stepX;
+                    // 栅格按 cols 固定居中, 最后一行不满也留在同一列上, 不再按 inRow 二次居中
+                    float ox = (c2 - (cols - 1) * 0.5f) * stepX;
                     float oz = ((rows - 1) * 0.5f - r) * stepZ;
                     var target = center + vx * ox + vz * oz;
                     target.y = baseY;

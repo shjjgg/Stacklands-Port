@@ -38,14 +38,30 @@ namespace StacklandsPort
                 DisableAll = !wanted;
                 PortLog.Write(Tag + "keepPostFx=" + wanted);
 
-                // 60 秒内持续盯: 相机/体积是异步实例化的, 只在启动时扫一次会全部漏掉。
+                // v0.88: 之前一启动就关, 正好把**开场工作室动画**(SokpopIntro 那套后处理)一起关掉,
+                // 真机表现就是"开场动画有时候卡没了 / 直接跳过"。改成: 先让开场跑完(20 秒静默期),
+                // 并且只在真正进入牌桌(WorldManager 有 CurrentBoard)之后才关, 菜单/过场期间一律保留。
+                yield return new WaitForSecondsRealtime(20f);
+                PortLog.Write(Tag + "20 秒静默期结束, 开始按牌桌状态收后处理");
+
                 for (int i = 0; i < 120; i++)
                 {
-                    if (DisableAll) Kill();
+                    if (DisableAll && CanKill()) Kill();
                     if (i % 4 == 0) LogVolumes();
                     yield return new WaitForSecondsRealtime(0.5f);
                 }
                 PortLog.Write(Tag + "盯梢结束, 最后状态 enabled=" + CountEnabled());
+            }
+
+            static bool CanKill()
+            {
+                try
+                {
+                    var wm = WorldManager.instance;
+                    if (wm == null || wm.CurrentBoard == null) return false;   // 主菜单 / 开场动画 / 过场
+                    return true;
+                }
+                catch { return false; }
             }
 
             static int CountEnabled()

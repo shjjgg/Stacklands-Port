@@ -50,6 +50,7 @@ namespace StacklandsPort
                 PostFxOn = CountEnabled(layers) > 0;
                 LogBackgroundTints();
                 LogBoardMaterials();
+                LogShapes();
                 LogColorPipeline();
                 DumpScreenUiSprites();
                 try
@@ -164,6 +165,45 @@ namespace StacklandsPort
                     PortLog.Write("[ColorPipe] cam " + cam.name + " hdr=" + cam.allowHDR + " msaa=" + cam.allowMSAA +
                                   " clearFlags=" + cam.clearFlags + " bg=" + ColorUtility.ToHtmlStringRGB(cam.backgroundColor) +
                                   " renderPath=" + cam.actualRenderingPath);
+            }
+
+            // v0.88: 卡场上沿那条黑带, 现场唯一的"巨量 quad"就是 PackLine 里的 Shapes/Rect Opaque
+            // (bounds=49152x32768)。要判断它是"材质色被写成黑"还是"尺寸/圆角算错", 必须把每个
+            // Shapes 渲染器真实生效的 _Color/_Rect/_CornerRadii/_Thickness 和变换缩放打出来。
+            static void LogShapes()
+            {
+                int n = 0;
+                foreach (var r in Object.FindObjectsOfType<Renderer>())
+                {
+                    if (r == null || r.sharedMaterial == null || r.sharedMaterial.shader == null) continue;
+                    string sn = r.sharedMaterial.shader.name;
+                    if (!sn.StartsWith("Shapes/")) continue;
+                    if (n >= 24) break;
+                    n++;
+                    var m = r.sharedMaterial;
+                    var mpb = new MaterialPropertyBlock();
+                    r.GetPropertyBlock(mpb);
+                    var cMat = m.HasProperty("_Color") ? m.GetColor("_Color") : Color.magenta;
+                    var cBlk = mpb.GetColor("_Color", Color.magenta);
+                    var rectMat = m.HasProperty("_Rect") ? m.GetVector("_Rect") : Vector4.zero;
+                    var rectBlk = mpb.GetVector("_Rect", Vector4.zero);
+                    var radMat = m.HasProperty("_CornerRadii") ? m.GetVector("_CornerRadii") : Vector4.zero;
+                    var radBlk = mpb.GetVector("_CornerRadii", Vector4.zero);
+                    float thick = m.HasProperty("_Thickness") ? m.GetFloat("_Thickness") : 0f;
+                    float ft = m.HasProperty("_FillType") ? m.GetFloat("_FillType") : 0f;
+                    Vector3 ls = r.transform.lossyScale;
+                    PortLog.Write("[PortShapes] " + r.name + " sh=" + sn
+                        + " colMat=" + ColorUtility.ToHtmlStringRGBA(cMat) + " colBlk=" + ColorUtility.ToHtmlStringRGBA(cBlk)
+                        + " rectMat=" + rectMat.x + "," + rectMat.y + "," + rectMat.z + "," + rectMat.w
+                        + " rectBlk=" + rectBlk.x + "," + rectBlk.y + "," + rectBlk.z + "," + rectBlk.w
+                        + " radMat=" + radMat.x + "," + radMat.y + "," + radMat.z + "," + radMat.w
+                        + " radBlk=" + radBlk.x + "," + radBlk.y + "," + radBlk.z + "," + radBlk.w
+                        + " thick=" + thick.ToString("F3") + " fillType=" + ft.ToString("F2")
+                        + " scale=" + ls.x.ToString("F0") + "," + ls.y.ToString("F0")
+                        + " bounds=" + r.bounds.size.x.ToString("F0") + "x" + r.bounds.size.z.ToString("F0")
+                        + " pos=" + r.transform.position.x.ToString("F1") + "," + r.transform.position.z.ToString("F1"));
+                }
+                PortLog.Write("[PortShapes] 共 " + n + " 个 Shapes 渲染器");
             }
 
             static void LogBoardMaterials()
