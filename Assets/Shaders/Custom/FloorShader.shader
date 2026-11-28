@@ -120,7 +120,9 @@ Shader "Custom/FloorShader"
                 // 于是整块场地被乘成深灰 —— 就是"一大坨黑"的直接原因。
                 // MainBoard 的 _Color 是薄荷绿(0.604,0.757,0.612), 才是板面该有的色;
                 // _StoneColor 留在外圈当填充。这一处换回 _Color 后板面即恢复原版绿。
-                float3 albedo = lerp(stoneBase, _Color.rgb * texc, k237);
+                // L190~L192: _249.._251 = lerp(_222, cb0._m8 * clamp(tex), _237)
+                // 原版 _m8 是 vec3 颜色槽 —— 与 FloorShaderForest 同族, 材质里对应 _Color2(更亮里色)。
+                float3 albedo = lerp(stoneBase, _Color2.rgb * texc, k237);
 
                 // ---- L193~L214: 板缝 (_123-0.9 线 + 0.89/0.91 带解析 AA) ----
                 float  inStone = step(0.5, s185);          // L196: _258

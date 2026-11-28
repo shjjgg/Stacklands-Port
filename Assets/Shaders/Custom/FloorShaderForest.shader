@@ -77,40 +77,48 @@ Shader "Custom/FloorShaderForest"
 
             float4 frag(v2f i) : SV_Target
             {
-                // 对应 _134.._152: uv 两次哈希位移
-                float2 p = i.uv;
-                float n1 = Hash01(p.y * 600.0);
-                float py = p.y + n1 * 0.006;
-                float n2 = Hash01(py * 300.0);
-                float px = p.x + n2 * 0.006;
-                float2 uvp = float2(px, py) * 1.5;
-
-                float4 off = tex2D(_OffsetTex, uvp);
-
-                // 石板/格线: 原版 SDF 在 **世界空间 XZ**(TEXCOORD1.xz - 棋盘中心), 半径由 _Rect 给出:
-                //   half=(_Rect.x, _Rect.z), 圆角 r=|_Rect.w|, 世界单位下 dist<0 为板内。
-                // 之前用 uv*1.5 当坐标, 而 _Rect.x=4.3, 永远 dist<0 ⇒ 边界环永远不出现, 这就是"卡牌场没有边框"。
+                // ---- 逐指令还原 08_PS L131~L214 (林地主板 albedo 链) ----
+                // 采样坐标是 **世界 XZ**(TEXCOORD1.x - 中心), 再做两级哈希抖动(幅度 0.005, 250/300 频率):
                 float3 wc3 = mul(unity_ObjectToWorld, float4(0,0,0,1)).xyz;
-                float2 pw  = i.worldPos.xz - wc3.xz;
-                // 原版 08_PS L120/L123: 半尺寸随世界的 _WorldSizeIncrease 一起长
-                //   halfX = _Rect.x + _WorldSizeIncrease
-                //   halfZ = _Rect.z + _WorldSizeIncrease * 0.58   ← 0.57999998 是原版常量
+                float  wx0 = i.worldPos.x - wc3.x;        // _129
+                float  wz0 = i.worldPos.z - wc3.z;        // _130
+                float  jz  = wz0 + Hash01(wx0 * 600.0) * 0.005;   // _137
+                float  jx  = wx0 + Hash01(jz  * 300.0) * 0.005;   // _144
+                float2 pw  = float2(jx, jz);
+
+                // 半尺寸 = _Rect.x + _WorldSizeIncrease / _Rect.z + _WorldSizeIncrease*0.58  (L115/L118)
                 float  wsi     = _WorldSizeIncrease;
                 float2 halfExt = float2(_Rect.x + wsi, _Rect.z + wsi * 0.58);
-                float  rr  = clamp(abs(_Rect.w), 0.0, min(halfExt.x, halfExt.y) - 0.01);
-                float2 q   = abs(pw) - (halfExt - rr);
-                float  dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr;
-                float  aa   = max(abs(ddx(dist)) + abs(ddy(dist)), 1e-5);
-                float  insideMask = saturate(0.5 - dist / aa);
-                float  tIn  = max(-dist, 0.0);
-                float  bw   = max(_EdgeThickness * 1.5, 0.02);
-                float  border = insideMask * saturate(1.0 - tIn / bw);
+                float  rr      = abs(_Rect.w);                      // _m15.w
+                // 外层 _178: 圆角矩 SDF, 不加膨胀
+                float2 q0 = max(abs(pw) - (halfExt - rr), 0.0);
+                float  d0 = length(q0) + min(max(q0.x, q0.y), 0.0) - rr;
+                // 内层 _192: 三轴与圆角统一 +0.03
+                float2 q1 = max(abs(pw) - (halfExt + 0.03 - (rr + 0.03)), 0.0);
+                float  d1 = length(q1) + min(max(q1.x, q1.y), 0.0) - (rr + 0.03);
 
-                float3 albedo = _Color.rgb;
-                albedo = lerp(albedo, _EdgeColor.rgb, border);
+                float s194 = 1.0 - d0;                    // _194 = 1 - _178
+                float s195 = d1;                          // _195 = 1 - _193
+                float sel  = (s195 <= 0.5) ? 1.0 : 0.0;   // _198
+                // _208..210 = sel ? (1-_Color) : _Color   (fma 形式, 原版就是取补)
+                float3 base = lerp(_Color.rgb, 1.0 - _Color.rgb, sel);
 
-                float4 mainTex = tex2D(_MainTex, i.uv);
-                albedo *= lerp(float3(1,1,1), mainTex.rgb, 0.25);
+                float  aa  = max(abs(ddx(s194)) + abs(ddy(s194)), 1e-6);   // _215
+                float  mid = 0.5 - aa * 0.5;                                // _217
+                float  covIn = saturate((s194 - mid) / aa);                 // _223
+
+                // _235..237 = lerp(base, _Color2.rgb * saturate(tex), covIn)
+                // 原版 _m8 是 vec3 颜色槽、材质里对应 _Color2; _MainTex 在 PC 材质里未指派(白)
+                float3 inner = _Color2.rgb * saturate(tex2D(_MainTex, i.uv).rgb);
+                float3 albedo3 = lerp(base, inner, covIn);
+
+                // L215~L229: 边缘环 (_m17.x = _EdgeThickness) 向 _m10(_EdgeColor) 收
+                float  r240 = 0.5 - _EdgeThickness;                  // _240
+                float  r241 = r240 - aa * 0.5;                        // _241
+                float  m245 = saturate((s194 - r241) / aa);           // _245
+                float  m249 = saturate(((1.0 - s194) - r241) / aa);   // _249
+                float  ring = m245 * m249;                            // _251
+                float3 albedo = lerp(albedo3, _EdgeColor.rgb, ring);  // _260..262
 
                 float4 col = SokpopShadeBase(albedo, _Glossiness, _Metallic, normalize(i.worldNormal), i.worldPos);
                 col.a = 1.0;
