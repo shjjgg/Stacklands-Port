@@ -81,11 +81,13 @@ Shader "Custom/BoosterShader"
             //   L285~299 ink = lerp(_Color,_IconColor,1-R*inRect)  ← 贴图 R 通道是"填充/描边"掩码
             //   L318 albedo = glow + masked*(ink-glow) + rainbow*0.5
             //   L303~317 边框裁切: 0.11677685/0.88322314 × 0.03/0.97 四边钳制相乘 → 框外为 0
+            float HashRaw(float x) { return frac(sin(round(x)) * 43758.546875); }
+
             float3 BoosterAlbedo(float2 uv, float3 worldPos)
             {
-                float d1 = Hash01(uv.y * 150.0) - 0.5;
+                float d1 = HashRaw(uv.y * 150.0);
                 float ux = uv.x + d1 * 0.005;
-                float d2 = Hash01(ux * 150.0) - 0.5;
+                float d2 = HashRaw(ux * 150.0);
                 float uy = uv.y + d2 * 0.005;
 
                 float aaU = max(abs(ddx(ux)) + abs(ddy(ux)), 1e-5);

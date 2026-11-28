@@ -72,6 +72,7 @@ Shader "Custom/BoosterShaderTop"
                 return o;
             }
 
+            float HashRaw(float x) { return frac(sin(round(x)) * 43758.546875); }
             float Hash01(float x) { return frac(sin(round(x)) * 43758.546875); }
 
             // 逐指令还原 Custom__BoosterShader__08_PS.glsl L178~L322
@@ -85,9 +86,10 @@ Shader "Custom/BoosterShaderTop"
             //   L303~317 边框裁切: 0.11677685/0.88322314 × 0.03/0.97 四边钳制相乘 → 框外为 0
             float3 BoosterAlbedo(float2 uv, float3 worldPos)
             {
-                float d1 = Hash01(uv.y * 150.0) - 0.5;
+                // 08_PS L181~L194: 原版抖动用的是**原始 fract**(不居中), 频率 150, 幅度 0.005
+                float d1 = HashRaw(uv.y * 150.0);
                 float ux = uv.x + d1 * 0.005;
-                float d2 = Hash01(ux * 150.0) - 0.5;
+                float d2 = HashRaw(ux * 150.0);
                 float uy = uv.y + d2 * 0.005;
 
                 float aaU = max(abs(ddx(ux)) + abs(ddy(ux)), 1e-5);
@@ -117,7 +119,8 @@ Shader "Custom/BoosterShaderTop"
                 rain.rgb *= rain.a * _HasIcon;
 
                 // 圆点
-                float2 cp = float2((uv.x - 0.5) * 1.75, (uv.y - 0.4) * 1.75 - 0.1);
+                // 08_PS L205/L206: 中心 = (0.5, 0.55), 偏移 -0.05  (注意: 底层 BoosterShader 是 (0.4,-0.1))
+                float2 cp = float2((uv.x - 0.5) * 1.75, (uv.y - 0.55) * 1.75 + 0.05);
                 float  circle = 1.0 - saturate((length(cp) - 0.400390625) / aaU);
 
                 // v0.77: 正面(Top)的算式与底层 BoosterShader 不同, 原版 Top 08_PS:
