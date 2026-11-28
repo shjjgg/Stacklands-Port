@@ -15,7 +15,10 @@ namespace StacklandsPort
     public static class PortDiag
     {
         public static bool PostFxOn;
-        static bool _hidden;
+        // v0.87: 默认不再画调试 HUD。之前那块 60% 宽、0.6 黑的 IMGUI 底板正好盖在卡场正中,
+        // 真机上看就是"卡场上出现一大块黑色"; 需要时在 files 里放一个空文件 hud_on 再进游戏。
+        static bool _hidden = true;
+        static bool _userHid;
         static float _hideAt;
         static readonly List<string> _lines = new List<string>();
         static string _lum = "?";
@@ -69,8 +72,13 @@ namespace StacklandsPort
 
                 try
                 {
-                    var f = System.IO.Path.Combine(Application.persistentDataPath, "hud_off");
-                    if (System.IO.File.Exists(f) && !_hidden) Hide();
+                    var dir = Application.persistentDataPath;
+                    if (System.IO.File.Exists(System.IO.Path.Combine(dir, "hud_off"))) { if (!_hidden) Hide(); }
+                    else if (!_userHid)
+                    {
+                        bool on = System.IO.File.Exists(System.IO.Path.Combine(dir, "hud_on"));
+                        if (on == _hidden) _hidden = !on;
+                    }
                 }
                 catch { }
             }
@@ -216,7 +224,7 @@ namespace StacklandsPort
 
             static void Hide()
             {
-                _hidden = true;
+                _hidden = true; _userHid = true;
                 PortLog.Write("[PortDiag] 用户隐藏了 HUD");
             }
 
