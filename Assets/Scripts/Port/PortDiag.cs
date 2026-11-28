@@ -184,11 +184,14 @@ namespace StacklandsPort
                     var mpb = new MaterialPropertyBlock();
                     r.GetPropertyBlock(mpb);
                     var cMat = m.HasProperty("_Color") ? m.GetColor("_Color") : Color.magenta;
-                    var cBlk = mpb.GetColor("_Color", Color.magenta);
+                    Color cBlk = cMat;
+                    try { cBlk = mpb.GetColor("_Color"); } catch { }
                     var rectMat = m.HasProperty("_Rect") ? m.GetVector("_Rect") : Vector4.zero;
-                    var rectBlk = mpb.GetVector("_Rect", Vector4.zero);
+                    Vector4 rectBlk = rectMat;
+                    try { rectBlk = mpb.GetVector("_Rect"); } catch { }
                     var radMat = m.HasProperty("_CornerRadii") ? m.GetVector("_CornerRadii") : Vector4.zero;
-                    var radBlk = mpb.GetVector("_CornerRadii", Vector4.zero);
+                    Vector4 radBlk = radMat;
+                    try { radBlk = mpb.GetVector("_CornerRadii"); } catch { }
                     float thick = m.HasProperty("_Thickness") ? m.GetFloat("_Thickness") : 0f;
                     float ft = m.HasProperty("_FillType") ? m.GetFloat("_FillType") : 0f;
                     Vector3 ls = r.transform.lossyScale;
