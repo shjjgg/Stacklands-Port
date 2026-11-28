@@ -13,3 +13,6 @@
 shader_extract/raw/
 __pycache__/
 *.pyc
+shader_extract/ir_asm/
+shader_extract/spv/
+shader_extract/glsl_hifi/
