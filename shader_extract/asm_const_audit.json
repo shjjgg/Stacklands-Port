@@ -1,0 +1,452 @@
+{
+ "ArrowSdfShader": {
+  "port": "Assets/Shaders/Custom/ArrowSdfShader.shader",
+  "blob_confirmed": [
+   0.25,
+   0.75
+  ],
+  "variants": 7,
+  "asm_consts": 13,
+  "missing": [
+   0.25,
+   0.75
+  ]
+ },
+ "BackgroundShader": {
+  "port": "Assets/Shaders/Sprites/BackgroundShader.shader",
+  "blob_confirmed": [],
+  "variants": 1,
+  "asm_consts": 4,
+  "missing": []
+ },
+ "BoosterShader": {
+  "port": "Assets/Shaders/Custom/BoosterShader.shader",
+  "blob_confirmed": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.31831,
+   0.7,
+   0.75,
+   0.96,
+   1.7,
+   3.141593
+  ],
+  "variants": 15,
+  "asm_consts": 35,
+  "missing": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.31831,
+   0.7,
+   0.75,
+   0.96,
+   1.7,
+   3.141593
+  ]
+ },
+ "BoosterShaderTop": {
+  "port": "Assets/Shaders/Custom/BoosterShaderTop.shader",
+  "blob_confirmed": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.31831,
+   0.7,
+   0.75,
+   0.96,
+   1.7,
+   3.141593
+  ],
+  "variants": 15,
+  "asm_consts": 35,
+  "missing": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.31831,
+   0.7,
+   0.75,
+   0.96,
+   1.7,
+   3.141593,
+   20.0
+  ]
+ },
+ "CardBackShader": {
+  "port": "Assets/Shaders/Custom/CardBackShader.shader",
+  "blob_confirmed": [
+   -1.5,
+   -0.04,
+   -0.007812,
+   0.001,
+   0.002,
+   0.007812,
+   0.04,
+   0.22222,
+   0.31831,
+   0.44444,
+   0.7,
+   0.75,
+   0.96,
+   0.99,
+   1.7,
+   3.141593
+  ],
+  "variants": 29,
+  "asm_consts": 31,
+  "missing": [
+   -1.5,
+   -0.04,
+   -0.007812,
+   0.001,
+   0.002,
+   0.007812,
+   0.04,
+   0.22222,
+   0.31831,
+   0.44444,
+   0.7,
+   0.75,
+   0.96,
+   0.99,
+   1.7,
+   3.141593
+  ]
+ },
+ "CardShaderTest": {
+  "port": "Assets/Shaders/Custom/CardShaderTest.shader",
+  "blob_confirmed": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.2,
+   0.31831,
+   0.7,
+   0.75,
+   0.99,
+   1.7,
+   3.141593
+  ],
+  "variants": 25,
+  "asm_consts": 45,
+  "missing": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.2,
+   0.31831,
+   0.7,
+   0.75,
+   0.99,
+   1.7,
+   3.141593
+  ]
+ },
+ "CardopediaBackgroundShader": {
+  "port": "Assets/Shaders/Unlit/CardopediaBackgroundShader.shader",
+  "blob_confirmed": [],
+  "variants": 1,
+  "asm_consts": 17,
+  "missing": []
+ },
+ "Cities": {
+  "port": "Assets/Shaders/Transition/Cities.shader",
+  "blob_confirmed": [
+   -0.14,
+   -0.1075,
+   0.93
+  ],
+  "variants": 1,
+  "asm_consts": 26,
+  "missing": [
+   -0.14,
+   -0.1075,
+   0.93
+  ]
+ },
+ "CombatCircleSpriteShader2": {
+  "port": "Assets/Shaders/Sprites/CombatCircleSpriteShader2.shader",
+  "blob_confirmed": [],
+  "variants": 2,
+  "asm_consts": 3,
+  "missing": [
+   0.0
+  ]
+ },
+ "ConflictOutlineSdfShader": {
+  "port": "Assets/Shaders/Custom/ConflictOutlineSdfShader.shader",
+  "blob_confirmed": [
+   0.25,
+   0.75
+  ],
+  "variants": 7,
+  "asm_consts": 13,
+  "missing": [
+   0.25,
+   0.75
+  ]
+ },
+ "ConveyorArrowShader": {
+  "port": "Assets/Shaders/Custom/ConveyorArrowShader.shader",
+  "blob_confirmed": [
+   0.25,
+   0.75
+  ],
+  "variants": 7,
+  "asm_consts": 12,
+  "missing": [
+   0.25,
+   0.75
+  ]
+ },
+ "Default": {
+  "port": "Assets/Shaders/Transition/Default.shader",
+  "blob_confirmed": [],
+  "variants": 1,
+  "asm_consts": 6,
+  "missing": []
+ },
+ "Energy": {
+  "port": "Assets/Shaders/Transition/Energy.shader",
+  "blob_confirmed": [],
+  "variants": 1,
+  "asm_consts": 7,
+  "missing": []
+ },
+ "EnergyCableShader": {
+  "port": "Assets/Shaders/Custom/EnergyCableShader.shader",
+  "blob_confirmed": [
+   0.25,
+   0.75
+  ],
+  "variants": 7,
+  "asm_consts": 19,
+  "missing": [
+   0.25,
+   0.75
+  ]
+ },
+ "FloorShader": {
+  "port": "Assets/Shaders/Custom/FloorShader.shader",
+  "blob_confirmed": [
+   0.75
+  ],
+  "variants": 9,
+  "asm_consts": 17,
+  "missing": [
+   0.75
+  ]
+ },
+ "FloorShaderForest": {
+  "port": "Assets/Shaders/Custom/FloorShaderForest.shader",
+  "blob_confirmed": [
+   0.75,
+   1.5
+  ],
+  "variants": 9,
+  "asm_consts": 13,
+  "missing": [
+   0.75,
+   1.5
+  ]
+ },
+ "FloorShaderIsland": {
+  "port": "Assets/Shaders/Custom/FloorShaderIsland.shader",
+  "blob_confirmed": [
+   -0.91,
+   -0.89,
+   0.002,
+   0.75
+  ],
+  "variants": 9,
+  "asm_consts": 23,
+  "missing": [
+   -0.91,
+   -0.89,
+   0.002,
+   0.75
+  ]
+ },
+ "GenericCardShader": {
+  "port": "Assets/Shaders/Custom/GenericCardShader.shader",
+  "blob_confirmed": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.31831,
+   0.7,
+   0.75,
+   0.96,
+   1.7,
+   3.141593
+  ],
+  "variants": 25,
+  "asm_consts": 24,
+  "missing": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.31831,
+   0.7,
+   0.75,
+   0.96,
+   1.7,
+   3.141593
+  ]
+ },
+ "GridShader": {
+  "port": "Assets/Shaders/Custom/GridShader.shader",
+  "blob_confirmed": [
+   0.001,
+   0.002,
+   0.25,
+   0.31831,
+   0.7,
+   0.75,
+   1.7,
+   3.141593
+  ],
+  "variants": 7,
+  "asm_consts": 23,
+  "missing": [
+   0.001,
+   0.002,
+   0.25,
+   0.31831,
+   0.7,
+   0.75,
+   1.7,
+   3.141593,
+   6.0
+  ]
+ },
+ "SewerPipeShader": {
+  "port": "Assets/Shaders/Custom/SewerPipeShader.shader",
+  "blob_confirmed": [
+   0.25,
+   0.75
+  ],
+  "variants": 7,
+  "asm_consts": 17,
+  "missing": [
+   0.25,
+   0.75
+  ]
+ },
+ "SokpopIntro": {
+  "port": "Assets/Shaders/Postprocess/SokpopIntro.shader",
+  "blob_confirmed": [],
+  "variants": 1,
+  "asm_consts": 4,
+  "missing": []
+ },
+ "Spirit": {
+  "port": "Assets/Shaders/Transition/Spirit.shader",
+  "blob_confirmed": [],
+  "variants": 1,
+  "asm_consts": 10,
+  "missing": [
+   0.0
+  ]
+ },
+ "SpiritImageEffect": {
+  "port": "Assets/Shaders/Custom/SpiritImageEffect.shader",
+  "blob_confirmed": [],
+  "variants": 1,
+  "asm_consts": 3,
+  "missing": []
+ },
+ "SpiritTransitionEffect": {
+  "port": "Assets/Shaders/Custom/SpiritTransitionEffect.shader",
+  "blob_confirmed": [],
+  "variants": 1,
+  "asm_consts": 6,
+  "missing": [
+   0.0
+  ]
+ },
+ "SpriteOnTop": {
+  "port": "Assets/Shaders/Sprites/SpriteOnTop.shader",
+  "blob_confirmed": [],
+  "variants": 2,
+  "asm_consts": 0,
+  "missing": []
+ },
+ "StatusBar": {
+  "port": "Assets/Shaders/Custom/StatusBar.shader",
+  "blob_confirmed": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.31831,
+   0.7,
+   0.75,
+   0.96,
+   1.7,
+   3.141593
+  ],
+  "variants": 15,
+  "asm_consts": 29,
+  "missing": [
+   -0.04,
+   0.001,
+   0.002,
+   0.04,
+   0.31831,
+   0.7,
+   0.75,
+   0.96,
+   1.7,
+   3.141593
+  ]
+ },
+ "StatusEffectSpriteShader": {
+  "port": "Assets/Shaders/Sprites/StatusEffectSpriteShader.shader",
+  "blob_confirmed": [],
+  "variants": 2,
+  "asm_consts": 5,
+  "missing": []
+ },
+ "SuperSampled_Texture": {
+  "port": null,
+  "asm_consts": 6,
+  "missing": []
+ },
+ "TransportArrowMainlandShader": {
+  "port": "Assets/Shaders/Custom/TransportArrowMainlandShader.shader",
+  "blob_confirmed": [
+   0.25,
+   0.75
+  ],
+  "variants": 7,
+  "asm_consts": 19,
+  "missing": [
+   0.25,
+   0.75
+  ]
+ },
+ "TransportArrowShader": {
+  "port": "Assets/Shaders/Custom/TransportArrowShader.shader",
+  "blob_confirmed": [
+   0.25,
+   0.75
+  ],
+  "variants": 7,
+  "asm_consts": 21,
+  "missing": [
+   0.25,
+   0.75
+  ]
+ }
+}

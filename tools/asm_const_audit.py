@@ -9,7 +9,7 @@
   - 输出未匹配清单(即"端口确实没有这个数")
 用法: python3 tools/asm_const_audit.py [--json out.json]
 """
-import glob, json, os, re, sys
+import glob, json, math, os, re, struct, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASM = os.path.join(ROOT, 'shader_extract', 'asm_fxc')
@@ -34,6 +34,20 @@ def find_port_file(key):
     for p in glob.glob(os.path.join(ROOT, 'Assets', 'Shaders', '**', key + '*.shader'), recursive=True):
         return p
     return None
+
+
+def blob_floats(key):
+    out = set()
+    for f in glob.glob(os.path.join(ROOT, 'shader_extract', 'dxbc', '*__%s__*_PS.dxbc' % key)):
+        data = open(f, 'rb').read()
+        for i in range(0, len(data) - 3, 4):
+            v = struct.unpack('<f', data[i:i + 4])[0]
+            if not math.isfinite(v) or abs(v) < 1e-4 or abs(v) > 1e6:
+                continue
+            if abs(v - round(v)) < 1e-9 and abs(v) <= 4096:
+                continue
+            out.add(round(v, 6))
+    return out
 
 
 def asm_floats(path):
@@ -109,8 +123,11 @@ def main():
         for v in uniq:
             if not match(v, pf, used):
                 missing.append(v)
+        blob = blob_floats(key)
+        confirmed = [v for v in missing if any(abs(v - b) <= max(1e-4, 1e-3 * abs(v)) for b in blob)]
         report[key] = {
             'port': os.path.relpath(port, ROOT),
+            'blob_confirmed': confirmed,
             'variants': len(files),
             'asm_consts': len(uniq),
             'missing': missing,
@@ -119,7 +136,9 @@ def main():
     total = sum(len(v['missing']) for v in report.values())
     for k, v in report.items():
         ms = ' '.join(('%g' % x) for x in v['missing']) if v['missing'] else '-'
-        print('%-28s asm=%3d miss=%2d  %s' % (k, v['asm_consts'], len(v['missing']), ms))
+        bc = v.get('blob_confirmed') or []
+        bs = ('  字节实证:' + ' '.join('%g' % x for x in bc)) if bc else ''
+        print('%-28s asm=%3d miss=%2d  %s%s' % (k, v['asm_consts'], len(v['missing']), ms, bs))
     print('总: %d 支, 未匹配常量 %d 个' % (len(report), total))
 
     if '--json' in sys.argv:
