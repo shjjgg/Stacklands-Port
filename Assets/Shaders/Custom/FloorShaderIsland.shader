@@ -85,73 +85,89 @@ Shader "Custom/FloorShaderIsland"
 
             float4 frag(v2f i) : SV_Target
             {
-                // ============ 按 Custom__FloorShaderIsland__08_PS 逐条直译 ============
-                // 世界空间 XZ (L147/L148), 原点取物体位移
-                float3 oc  = mul(unity_ObjectToWorld, float4(0,0,0,1)).xyz;
-                float2 pW  = i.worldPos.xz - oc.xz;
-                float2 p   = i.uv;
-                float  h1  = Hash01(p.y * 600.0);                    // L149
-                float  py  = p.y + h1 * 0.005;                       // L152
-                float  h2  = Hash01(py * 300.0);                     // L154
-                float  px  = p.x + h2 * 0.005;                       // L156
+                // ============ 按 Custom__FloorShaderIsland__08_PS L126~L378 逐条直译 ============
+                float3 oc = mul(unity_ObjectToWorld, float4(0,0,0,1)).xyz;
+                float2 p  = i.uv;
+                float  wy = i.worldPos.y - oc.y;
 
-                // L145/L146: 半尺寸 = _Rect.xz + 尺寸偏移(_0.58 是原版常数)
+                // L128/L129: halfX = _m14.y + _m15.x ; halfZ = _m14.y*0.58 + _m15.z
                 float2 halfB = float2(_Rect.x + _IslandDownsize, _Rect.z + _IslandDownsize * 0.58);
-                float2 q0    = max(abs(pW) - halfB, 0.0);
-                float  d0    = length(q0) - _Rect.w;                 // L164
-                float  s0    = 1.0 - d0;                             // L174
-                float2 q1    = max(abs(pW) - (halfB + 0.03), 0.0);
-                float  d1    = length(q1) - (_Rect.w + 0.03);        // L173/L188
-                float  s1    = 1.0 - d1;                             // L190
 
-                // L183: 海浪位移纹理, uv = 世界*0.1 + 时间*0.2
-                float4 wave = tex2D(_SdfTex, float2(px + _Time.y * 0.2, py + _Time.y * 0.2));
-                // L187/L188: |世界 + (tex*2-1)*0.1|
-                float  wx   = abs(pW.x + (wave.y * 2.0 - 1.0) * 0.1);
-                float  wz   = abs(pW.y + (wave.x * 2.0 - 1.0) * 0.1);
+                // L140~L155: 相对物体的世界 XZ + 两级哈希抖动 (fract 居中, 幅度 0.005)
+                float  wz0 = i.worldPos.z - oc.z;
+                float2 pW  = i.worldPos.xz - oc.xz;
+                float  h1  = Hash01(wz0 * 600.0);                  // L142~L147
+                float  wz1 = wz0 + h1 * 0.005;                     // L148   (_148)
+                float  h2  = Hash01(wz1 * 300.0);                  // L149~L154
+                float  wx1 = pW.x + h2 * 0.005;                     // L155   (_155)
 
-                // 三层向外扩张的 SDF: 水面(外圈) / 白线 / 岛面
-                float a1 = length(max(float2(wx - halfB.x - 1.0, wz - halfB.y - 1.0), 0.0));
-                float b1 = step(a1, 0.8);                            // L194/L195: (len-0.5)<=0.3
-                float a2 = length(max(float2(wx - halfB.x - 0.7, wz - halfB.y - 0.7), 0.0));
-                float b2 = step(a2, 1.0);                            // L205
-                float a3 = length(max(float2(wx - halfB.x - 0.6, wz - halfB.y - 0.6), 0.0));
-                float b3 = step(a3, 1.0);                            // L217
+                // L160~L174: 三层 3D 盒 SDF(含 |y| 项), 半径 = _m15.w
+                float3 q0 = float3(max(abs(wx1) - halfB.x, 0.0), max(abs(wy) - _Rect.y, 0.0), max(abs(wz1) - halfB.y, 0.0));
+                float  d0 = length(q0) - _Rect.w;                   // _174
+                float  s0 = 1.0 - d0;                                // _189 (主覆盖率)
+                float3 q1 = float3(max(abs(wx1) - (halfB.x + 0.03), 0.0), max(abs(wy) - (_Rect.y + 0.03), 0.0), max(abs(wz1) - (halfB.y + 0.03), 0.0));
+                float  d1 = length(q1) - (_Rect.w + 0.03);           // _188
+                float  s1 = 1.0 - d1;                                // _190
 
-                float3 c = lerp(float3(1,1,1), _WaterColor.rgb, b1);  // L196~L199 (_m20)
-                c = lerp(c, float3(1,1,1), b2);                       // L206~L211
-                c = lerp(c, _FaceColor.rgb, b3);                       // L218~L223 (_m7)
-                float outside = step(1.0 - s1, 0.5);                   // L225 (_289)
-                c = lerp(c, float3(1,1,1), outside);                   // L229~L231
+                // L191~L213: 海浪位移纹理 t0 = 世界*0.1 + _Time.y*0.2 (原版 _192/_193 取 _155/_148 的 0.1)
+                float4 wave = tex2D(_SdfTex, float2(wx1 * 0.1 + _Time.y * 0.2, wz1 * 0.1 + _Time.y * 0.2));
 
-                float aa0  = max(abs(ddx(s0)) + abs(ddy(s0)), 1e-5);   // L232/L300
-                float mid0 = 0.5 - aa0 * 0.5;                          // L234
-                float k0   = saturate((s0 - mid0) / aa0);               // L237/L238
-                c = lerp(c, _FaceColor.rgb, k0);                        // L239~L244
+                // L223/L224: x 轴用 tex.y, z 轴用 tex.x, 位移幅度 0.1
+                float  wxs = abs((wave.y * 2.0 - 1.0) * 0.1 + wx1);   // _223
+                float  wzs = abs((wave.x * 2.0 - 1.0) * 0.1 + wz1);   // _224  (抖动坐标 _148)
+                float  qy  = q0.y;
 
-                // ---- L245~L249: 板缝, 线在 halfZ-0.9, 带 0.89/0.91 ----
-                float seamT  = halfB.y - 0.9;
-                float inPl   = step(0.5, s0);                          // L248 (_321)
-                float m322   = inPl * step(seamT, pW.y);
-                c = lerp(c, _EdgeColor.rgb, m322);                     // L250~L255 (_m11)
-                float aaX    = max(abs(ddx(pW.x)) + abs(ddy(pW.x)), 1e-5);  // L256
-                float sb1    = saturate((pW.y - (seamT - 0.01)) / aaX);    // L257/L259
-                float sb2    = saturate((pW.y - (seamT + 0.01)) / aaX);    // L258/L260
-                float sBand  = inPl * sb1 * (1.0 - sb2);                    // L261~L263
-                c *= (1.0 - sBand);                                        // L264~L266
+                // ---- L225~L237: 最外圈水面, 半径 0.5, 命中 <0.3 ----
+                float3 qa = float3(max(wxs - (halfB.x + 1.0), 0.0), qy, max(wzs - (halfB.y + 1.0), 0.0));
+                float  dA = length(qa) - 0.5;                         // _234
+                float  bA = (dA <= 0.3) ? 1.0 : 0.0;                  // _237
 
-                // ---- L267~L281: 内圈环, 半径 0.5 - _m17.x (=_EdgeThickness) ----
-                float ringIn = 0.5 - _EdgeThickness;                   // L267 (_356)
-                float ringLo = ringIn - aa0 * 0.5;                      // L268
-                float rr1    = saturate((s0 - ringLo) / aa0)
-                             * saturate(((1.0 - s0) - ringLo) / aa0);   // L271/L274/L275
-                c = lerp(c, _OutlineColor.rgb, rr1);                    // L276~L281 (_m9)
+                // L244~L247: 原版 r 通道从 1 起, g/b 从 0 起, 不是同一种 lerp
+                float3 cA = float3(1.0 + bA * (_WaterColor.r - 1.0), bA * _WaterColor.g, bA * _WaterColor.b);
 
-                if (all(c == float3(1.0, 0.0, 0.0))) discard;           // L282~L285 demote
+                // ---- L248~L264: 第二圈(半径 0.5), 命中后取**补色** 1-c ----
+                float3 qb = float3(max(wxs - (halfB.x + 0.7), 0.0), qy, max(wzs - (halfB.y + 0.7), 0.0));
+                float  dB = length(qb) - 0.5;                          // _254
+                float  bB = (dB <= 0.5) ? 1.0 : 0.0;                   // _258
+                float3 cB = lerp(cA, 1.0 - cA, bB);                     // _262~264
 
-                // L318~L327: 原版是 c*(vcol + _Color2) 的加法项, 3D 贴图路径关闭时 _Color2 为 0
-                float3 albedo = c * i.color.rgb;
-                albedo *= lerp(float3(1,1,1), tex2D(_MainTex, i.uv).rgb, 0.25);
+                // ---- L265~L286: 第三圈(半径 0.5), 命中取 _FaceColor(_m7) ----
+                float3 qc = float3(max(wxs - (halfB.x + 0.6), 0.0), qy, max(wzs - (halfB.y + 0.6), 0.0));
+                float  dC = length(qc) - 0.5;                          // _271~273
+                float  bC = (dC <= 0.5) ? 1.0 : 0.0;                   // _275
+                float3 cC = lerp(cB, _FaceColor.rgb, bC);               // _284~286
+
+                // ---- L287~L295: 内层覆盖率 d1<=0.5 时再取补色 ----
+                float  bIn = (d1 <= 0.5) ? 1.0 : 0.0;                  // _289
+                float3 cD = lerp(cC, 1.0 - cC, bIn);                    // _293~295
+
+                // ---- L300~L314: 主覆盖率解析 AA 后向 _FaceColor 收 ----
+                float  aa0 = max(abs(dFdx(s0)) + abs(dFdy(s0)), 1e-5);  // _300
+                float  mid0 = 0.5 - aa0 * 0.5;                          // _302
+                float  k0 = saturate((s0 - mid0) / aa0);                // _307/_308
+                float3 cE = lerp(cD, _FaceColor.rgb, k0);               // _312~314
+
+                // ---- L315~L333: 板缝, 门限 halfZ-0.9, 缝区取 _EdgeColor(_m11) ----
+                float  seamT = halfB.y - 0.9;                           // _315
+                float  inPl  = (s0 >= 0.5) ? 1.0 : 0.0;                 // _321
+                float  m322 = inPl * step(seamT, wz1);                   // _322
+                float3 cF = lerp(cE, _EdgeColor.rgb, m322);              // _331~333
+
+                // ---- L338~L353: 缝线自身 0.01 宽, 只压暗缝区颜色 ----
+                float  axz = max(abs(dFdx(wx1)) + abs(dFdy(wx1)), 1e-5);
+                float  sb1 = saturate((wz1 - (seamT - 0.01)) / axz);     // _341
+                float  sb2 = saturate((wz1 - (seamT + 0.01)) / axz);     // _342
+                float  band = inPl * sb1 * (1.0 - sb2);                   // _346/_347
+                float3 cG = cF * (1.0 - band);                            // _351~353
+
+                // ---- L356~L378: 内圈描边, 半径 0.5 - _EdgeThickness, 取 _OutlineColor(_m9) ----
+                float  rIn  = 0.5 - _EdgeThickness;                      // _356
+                float  rLo  = rIn - aa0 * 0.5;                            // _357
+                float  rr   = saturate(((1.0 - s0) - rLo) / aa0) * saturate((s0 - rLo) / aa0); // _367
+                float3 albedo = lerp(cG, _OutlineColor.rgb, rr);           // _376~378
+
+                if (albedo.r == 1.0 && albedo.g == 0.0 && albedo.b == 0.0) discard;  // demote 占位
+                albedo *= i.color.rgb;                                   // L325: albedo * TEXCOORD2(顶点色)
 
                 float4 col = SokpopShadeBase(albedo, _Glossiness, _Metallic, normalize(i.worldNormal), i.worldPos);
                 col.a = 1.0;
