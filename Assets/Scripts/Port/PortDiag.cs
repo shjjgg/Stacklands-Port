@@ -21,8 +21,6 @@ namespace StacklandsPort
         static bool _userHid;
         static float _hideAt;
         static readonly List<string> _lines = new List<string>();
-        static string _lum = "?";
-        static float _nextLum;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
