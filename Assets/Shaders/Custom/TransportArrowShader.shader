@@ -30,7 +30,7 @@ Shader "Custom/TransportArrowShader"
         Tags { "Queue"="Transparent" "RenderType"="Transparent" }
         Pass
         {
-            ZTest LEqual
+            ZTest Off
             ZWrite Off
             Blend SrcAlpha OneMinusSrcAlpha
             ColorMask GBA
@@ -97,7 +97,7 @@ Shader "Custom/TransportArrowShader"
         }
         Pass
         {
-            ZTest LEqual
+            ZTest Off
             ZWrite Off
             Blend SrcAlpha One
             ColorMask GBA
