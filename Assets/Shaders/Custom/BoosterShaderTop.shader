@@ -50,7 +50,8 @@ Shader "Custom/BoosterShaderTop"
             float _Glossiness; float _Metallic; float _SparkleIntensity;
             float4 _SmallCirclePosition; float _SmallCircleSize; float4 _BorderColor;
 
-            struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; float4 color:COLOR; };
+            #include "../Common/BoosterTopAlbedo.cginc"
+struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; float4 color:COLOR; };
             struct v2f
             {
                 float4 pos:SV_POSITION;
@@ -72,7 +73,6 @@ Shader "Custom/BoosterShaderTop"
                 return o;
             }
 
-            #include "../Common/BoosterTopAlbedo.cginc"
             float4 frag(v2f i) : SV_Target
             {
                 float3 albedo = BoosterAlbedo(i.uv, i.worldPos);
@@ -95,7 +95,6 @@ Shader "Custom/BoosterShaderTop"
             #pragma fragment frag
             #include "UnityCG.cginc"
             #include "../Common/SokpopLit.cginc"
-            #include "../Common/BoosterTopAlbedo.cginc"
             #pragma multi_compile_fwdadd_fullshadows
             #pragma multi_compile __ STEREO_INSTANCING_ON UNITY_SINGLE_PASS_STEREO STEREO_MULTIVIEW_ON STEREO_CUBEMAP_RENDER_ON INSTANCING_ON
             #pragma multi_compile __ FOG_LINEAR FOG_EXP FOG_EXP2 DIRECTIONAL LIGHTPROBE_SH DYNAMICLIGHTMAP_ON LIGHTMAP_ON LIGHTMAP_SHADOW_MIXING DIRLIGHTMAP_COMBINED VERTEXLIGHT_ON POINT SPOT POINT_COOKIE DIRECTIONAL_COOKIE EDITOR_VISUALIZATION SHADOWS_SHADOWMASK SHADOWS_SCREEN SHADOWS_DEPTH SHADOWS_CUBE UNITY_HDR_ON
@@ -105,7 +104,8 @@ Shader "Custom/BoosterShaderTop"
             float _Glossiness; float _Metallic; float _SparkleIntensity;
             float4 _SmallCirclePosition; float _SmallCircleSize; float4 _BorderColor;
 
-            struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; float4 color:COLOR; };
+            #include "../Common/BoosterTopAlbedo.cginc"
+struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; float4 color:COLOR; };
             struct v2f { float4 pos:SV_POSITION; float3 worldNormal:TEXCOORD0; float3 worldPos:TEXCOORD1; float2 uv:TEXCOORD2; float4 color:TEXCOORD3; UNITY_FOG_COORDS(4) };
 
             v2f vert(appdata v)
