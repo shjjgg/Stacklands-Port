@@ -1,0 +1,106 @@
+// 卡面 albedo 共享实现(FORWARDBASE 与 FORWARDADD 用同一份, 对齐 glsl_hifi/Custom__CardShaderTest__16_PS.glsl)
+// 依赖外部声明: _Color _Color2 _IconColor _BorderColor _IconTex _MainTex _SecondaryTex(未用)
+//               _RainbowTex _DamagedTex _IconUV _FlipIcon _Foil _Damaged _ShineStrength
+//               _SparkleIntensity _HasSecondaryIcon _IsChest _HasOutputDir
+float3 CardAlbedo(float2 uv, float3 worldPos)
+{
+    float3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+// ==== 逐指令对齐 shader_extract/glsl_hifi/Custom__CardShaderTest__16_PS.glsl ====
+                // _208/_215: uv 两次哈希抖动(幅度 0.005, 原始 fract 不居中)
+                float j1 = frac(sin(round(uv.y * 150.0)) * 43758.546875);
+                float jx = uv.x + j1 * 0.005;
+                float j2 = frac(sin(round(jx * 150.0)) * 43758.546875);
+                float jy = uv.y + j2 * 0.005;
+                float aaU = max(abs(ddx(jx)) + abs(ddy(jx)), 1e-5);   // _224
+                float aaV = max(abs(ddx(jy)) + abs(ddy(jy)), 1e-5);   // _225
+
+                // _234/_236: cb0._m19 = (_HasSecondaryIcon, _IsChest)
+                float hsi     = (_HasSecondaryIcon > 0.5) ? 1.0 : 0.0;
+                float isChest = (_IsChest > 0.5) ? 1.0 : 0.0;
+                // _239/_241: pivot 0.45/0.5/0.55, zoom 1.75/2.0
+                float pivot = (isChest > 0.5) ? ((hsi > 0.5) ? 0.55 : 0.5) : ((hsi > 0.5) ? 0.5 : 0.45);
+                float zoom  = (hsi > 0.5 || isChest > 0.5) ? 2.0 : 1.75;
+
+                // _245/_246: 图标 uv, X 恒镜像
+                float2 iconUv = float2((1.0 - jx - 0.5) * zoom + 0.5,
+                                       (1.0 - jy - pivot) * zoom + pivot);
+                if (_FlipIcon > 0.5) iconUv.x = 1.0 - iconUv.x;
+                // _255/_256/_272: 区域内权重(超出 [0,1] 即整体失效)
+                float inX  = step(0.0, iconUv.x) * step(iconUv.x, 1.0);
+                float inXY = inX * step(0.0, iconUv.y) * step(iconUv.y, 1.0);
+                float k272 = 1.0 - inXY;
+
+                // _262/_268: 两张贴图都采在 iconUv 上(_MainTex 是卡底, _IconTex 是图标)
+                float2 clampUv = clamp(iconUv, 0.0, 1.0);
+                float4 s0 = tex2D(_MainTex, clampUv);
+                float2 artUv = clampUv * _IconUV.xy + _IconUV.zw;   // 端口扩展: 图集矩形
+                float4 s1 = tex2D(_IconTex, artUv);
+
+                // _276/_280: 两张图 alpha 落在区域内的权重
+                float w0 = s0.a * inXY;
+                float w1 = s1.a * inXY;
+
+                // _313/_316: 时间闪烁门(1% 占空比)
+                float shim = (frac((_Time.z * 2.0 + uv.x + uv.y) * 0.02) >= 0.99) ? 1.0 : 0.0;
+                // _321/_322: cb0._m15 = (_Foil, _Damaged)
+                float foilOn = (_Foil > 0.5) ? 1.0 : 0.0;
+                float dmgOn  = (_Damaged != 0.0) ? 1.0 : 0.0;
+                // _333.._335: 底色, 闪烁时加 cb0._m18.y
+                float3 baseCol = _Color.rgb + foilOn * shim * _ShineStrength;
+
+                // _336.._359: 半径 0.400390625 的软环 → _Color2
+                float2 ringP = float2((1.0 - jx - 0.5) * zoom, (1.0 - jy - pivot) * zoom - 0.5);
+                float  ringD = (hsi > 0.5) ? max(abs(ringP.y), abs(ringP.x)) : length(ringP);
+                float  ring  = 1.0 - saturate((ringD - 0.400390625) / aaU);
+                float3 halo  = lerp(baseCol, _Color2.rgb, ring);      // _354.._359
+
+                // _361: y>=0.2 处换成 _Color2 的实心带(硬边界, 不是平滑带)
+                float  topW = (jy >= 0.2) ? 0.0 : 1.0;
+                float3 topC = lerp(halo, _Color2.rgb, topW);          // _362.._367
+
+                // _368/_383: 卡底纸色 = lerp(_Color,_IconColor, 1-t0.r*…) 再按 t0.a 混到 topC
+                float3 paper = lerp(_Color.rgb, _IconColor.rgb, 1.0 - s0.r * k272);
+                float3 c1    = lerp(topC, paper, w0);
+
+                // _388/_389/_399: 两个标志都为 0 时不叠第二张图
+                float  both0 = (hsi == 0.0 && isChest == 0.0) ? 1.0 : 0.0;
+                float3 ink   = lerp(_Color.rgb, _IconColor.rgb, 1.0 - s1.r * k272);
+                float3 c2    = (both0 > 0.5) ? c1 : lerp(c1, ink, w1);
+
+                // _483/_484: 闪膜(仅 _Foil>0.5), 加法叠 cb0._m18.x
+                if (foilOn > 0.5)
+                {
+                    float wobA = jx + jy - viewDir.x * 5.0;
+                    float wobB = jy * 2.0 - viewDir.z * 5.0;
+                    float rwX  = wobA + sin(wobB * 10.0) * 0.02;
+                    float2 rw  = float2(rwX, wobB + cos(rwX * 30.0) * 0.02);
+                    c2 += tex2D(_RainbowTex, rw).rgb * _SparkleIntensity;
+                }
+
+                // _403.._435: 内框 0.11677685/0.88322317 × 0.03/0.97, 且挖掉 0.19~0.21 的顶带
+                float b1    = saturate((jy - (0.19 - aaV * 0.5)) / aaV);
+                float b2    = 1.0 - saturate((jy - (0.21 - aaV * 0.5)) / aaV);
+                float inner = saturate((jx - 0.11677685) / aaU) * saturate((0.88322317 - jx) / aaU)
+                            * saturate((jy - 0.03) / aaV) * saturate((0.97 - jy) / aaV);
+                float frame = inner * (1.0 - b1 * b2);
+                // _486.._488: 框外露出 cb0._m10 = _BorderColor(CardFront 实测 (0,0,0))
+                float3 albedo = lerp(_BorderColor.rgb, c2, frame);
+
+                // _503.._512: 破损, 门控 cb0._m15.y; 边啃 + 压暗 0.4
+                if (dmgOn > 0.5)
+                {
+                    float tA = jy * 10.0;
+                    float tB = jx * 10.0;
+                    float sA = sin(tA) * (abs(frac(tA) * 2.0 - 1.0) - 0.5);
+                    float sB = sin(tB) * (abs(frac(tB) * 2.0 - 1.0) - 0.5);
+                    float uxA = jx + sA * 0.02;
+                    float uyA = jy + sB * 0.02;
+                    float mxA = saturate((uxA - 0.0897768512) / aaU) * saturate((0.9102231264 - uxA) / aaU);
+                    float myA = saturate((uyA - 0.003) / aaV) * saturate((0.9969999790 - uyA) / aaV);
+                    if (mxA * myA - 0.1 < 0.0) discard;
+                    float dmgMask = (tex2D(_DamagedTex, float2(uxA, uyA)).a >= 0.5) ? 1.0 : 0.0;
+                    albedo *= (1.0 - 0.4 * dmgMask);
+                }
+
+    return albedo;
+}
