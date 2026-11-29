@@ -97,11 +97,15 @@ Shader "Custom/FloorShader"
                 // 原版用三分量 max(|x|-halfX, |y|-_Rect.y, |z|-halfZ), 地板 y 恒为 0 且 _Rect.y=0
                 // 故退化成 2D: q = max(|pw|-halfExt, 0), dist = length(q) + _Rect.w   (L184)
                 float2 q   = max(abs(pw) - halfExt, 0.0);
-                float  d2  = length(q) + _Rect.w;          // L184: length(...) - cb0._m16.w
+                // v1.05c: 符号改对。原版 L184 是 `sqrt(q) - cb0._m16.w`, 而 _m16.w = _Rect.w = -0.43,
+                //   即 sqrt + 0.43 —— 板是**向外扩 0.43**(圆角半径 0.43), 不是向内缩。
+                //   之前写成 `+ _Rect.w` 等于 sqrt-0.43, 边界每边内缩 0.43 个单位: 板变小、黑边环颜色被
+                //   外侧绿吃掉(实测边缘只有 (14,31,11) 的暗绿 8px, 原版是 _EdgeColor(7,6,2) 的纯黑)。
+                float  d2  = length(q) - _Rect.w;
                 float  s185 = 1.0 - d2;                    // L185
                 // L161~L200: 第二层 SDF, 三个轴与圆角统一 +0.03 膨胀
                 float2 qb  = max(abs(pw) - (halfExt + 0.03), 0.0);
-                float  dB  = length(qb) + (_Rect.w + 0.03);
+                float  dB  = length(qb) - (_Rect.w + 0.03);   // L189: _m16.w + 0.03, 再取负
                 float  s200 = 1.0 - dB;
                 float  inOuter = step(0.5, s200);           // L176/L212: (1-s200)<=0.5 ⇒ 内侧
                 // L177~L182: _212 选色 —— 外侧 _m6, 内侧白(交给贴图乘)
