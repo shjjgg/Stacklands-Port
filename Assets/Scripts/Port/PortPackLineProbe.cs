@@ -44,6 +44,11 @@ namespace StacklandsPort
                         if (c == null || !c.gameObject.activeInHierarchy || c.CardRenderer == null) continue;
                         var b = c.CardRenderer.bounds.size;
                         cardW = b.x; cardH = b.z > 0.01f ? b.z : b.y;
+                        var mf = c.CardRenderer.GetComponent<MeshFilter>();
+                        PortLog.Write(Tag + when + " 参考卡牌 scale=" + c.transform.localScale.x.ToString("F3") +
+                                      " rendererScale=" + c.CardRenderer.transform.localScale.x.ToString("F3") +
+                                      " mesh=" + (mf != null && mf.sharedMesh != null ? mf.sharedMesh.name + ":" + mf.sharedMesh.bounds.size.ToString("F2") : "none") +
+                                      " bounds=" + cardW.ToString("F3") + "x" + cardH.ToString("F3"));
                         break;
                     }
                     PortLog.Write(Tag + when + " 参考卡牌 bounds=" + cardW.ToString("F3") + "x" + cardH.ToString("F3"));
@@ -67,7 +72,24 @@ namespace StacklandsPort
                             var r = ch.GetComponent<Renderer>();
                             string sz = r != null ? r.bounds.size.x.ToString("F3") + "x" + r.bounds.size.z.ToString("F3") : "noR";
                             PortLog.Write(Tag + when + "   [" + i + "]" + ch.name + " local=" + ch.localPosition.x.ToString("F3") +
-                                          " world=" + ch.position.x.ToString("F3") + " worldSize=" + sz);
+                                          " world=" + ch.position.x.ToString("F3") + " worldSize=" + sz +
+                                          " lossy=" + ch.lossyScale.x.ToString("F3") + "," + ch.lossyScale.y.ToString("F3"));
+                            // v1.09: 卡包盒的世界尺寸 = Rect 尺寸 x 预制体缩放(0.75), 这里把两者都打出来核对
+                            foreach (var mr in ch.GetComponentsInChildren<MeshRenderer>(true))
+                            {
+                                var mm = mr.sharedMaterial;
+                                string rect = "n/a";
+                                if (mm != null && mm.HasProperty("_Rect"))
+                                {
+                                    var v4 = mm.GetVector("_Rect");
+                                    rect = v4.z.ToString("F3") + "x" + v4.w.ToString("F3");
+                                }
+                                PortLog.Write(Tag + when + "      " + mr.name + " sh=" + (mm != null && mm.shader != null ? mm.shader.name : "null") +
+                                              " rect=" + rect + " lossy=" + mr.transform.lossyScale.x.ToString("F3") +
+                                              " mesh=" + (mr.GetComponent<MeshFilter>() != null && mr.GetComponent<MeshFilter>().sharedMesh != null
+                                                          ? mr.GetComponent<MeshFilter>().sharedMesh.name + ":" + mr.GetComponent<MeshFilter>().sharedMesh.bounds.size.ToString("F2")
+                                                          : "none"));
+                            }
                             k++;
                         }
                     }

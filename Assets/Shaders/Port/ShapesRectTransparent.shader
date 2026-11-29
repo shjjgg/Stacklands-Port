@@ -81,7 +81,9 @@ Shader "Shapes/Rect Transparent"
                 float4 pos : SV_POSITION;
                 float3 fill : TEXCOORD0;   // 原版 o1.xyz: 填充参考点(世界或局部)
                 float4 p    : TEXCOORD1;   // xy = 矩形局部坐标, zw = 象限符号(逐角圆角选索引)
-                float4 r    : TEXCOORD2;   // zw = 矩形全尺寸(与 p 同单位)
+                float4 r    : TEXCOORD2;   // zw = 矩形全尺寸(世界单位)
+                float4 corn : TEXCOORD3;   // 四角半径(已乘物体缩放)
+                float  th   : TEXCOORD4;   // 描边厚度(已乘物体缩放)
             };
 
             v2f vert (appdata v)
@@ -105,6 +107,9 @@ Shader "Shapes/Rect Transparent"
 
                 o.p = float4(local, sign(local));                     // zw: 象限符号
                 o.r = float4(0, 0, abs(size * objScale));
+                // v1.09: 圆角/描边同样在形状空间, 乘物体缩放才是世界尺寸(否则 0.75 缩放的盒子圆角偏大)
+                o.corn = _CornerRadii * min(objScale.x, objScale.y);
+                o.th   = _Thickness * 0.5 * (objScale.x + objScale.y);
 
                 // 填充参考: _FillType==-1 传 0(纯色); 否则传 参考点→_FillStart 的向量
                 float3 refPos = _FillSpace > 0.5 ? wp : float3(local, 0);
@@ -129,15 +134,15 @@ Shader "Shapes/Rect Transparent"
                 #ifdef CORNER_RADIUS
                     // 12_PS: 用局部坐标符号选角, 半径按 size 一半截断
                     float rr = 0.0;
-                    rr = i.p.z > 0.0 ? (i.p.w > 0.0 ? _CornerRadii.z : _CornerRadii.w)
-                                     : (i.p.w > 0.0 ? _CornerRadii.x : _CornerRadii.y);
+                    rr = i.p.z > 0.0 ? (i.p.w > 0.0 ? i.corn.z : i.corn.w)
+                                     : (i.p.w > 0.0 ? i.corn.x : i.corn.y);
                     r = min(min(size.x, size.y) * 0.5, rr);
                 #endif
 
                 float d = sdRect(p, h, r);
 
                 #ifdef BORDERED
-                    float t = max(_Thickness, 0.0);
+                    float t = max(i.th, 0.0);
                     float band = abs(d + t * 0.5) - abs(t) * 0.5;   // 10_PS 第 17~18 行
                     d = band;
                 #endif

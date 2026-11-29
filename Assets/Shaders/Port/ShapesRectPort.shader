@@ -81,7 +81,9 @@ Shader "Shapes/Rect Opaque"
                 float4 pos : SV_POSITION;
                 float3 fill : TEXCOORD0;   // 原版 o1.xyz: 填充参考点(世界或局部)
                 float4 p    : TEXCOORD1;   // xy = 矩形局部坐标, zw = 象限符号(逐角圆角选索引)
-                float4 r    : TEXCOORD2;   // zw = 矩形全尺寸(与 p 同单位)
+                float4 r    : TEXCOORD2;   // z = 半尺寸(备用), zw = 矩形全尺寸(世界单位)
+                float4 corn : TEXCOORD3;   // 四角半径(已乘物体缩放)
+                float  th   : TEXCOORD4;   // 描边厚度(已乘物体缩放)
             };
 
             v2f vert (appdata v)
@@ -95,22 +97,27 @@ Shader "Shapes/Rect Opaque"
                 // 几何直接爆到 49152x32768(屏幕白板)。这里取 0 留白, 边缘抗锯齿交给片元的 ddx/ddy。
                 float2 objScale = float2(length(unity_ObjectToWorld._m00_m10_m20),
                                          length(unity_ObjectToWorld._m01_m11_m21));
-                float2 pad = float2(0.0, 0.0);
 
-                // v0.64: 原来是 size*objScale*0.5, 而这个 prefab 的 objScale 高达 16384~32768,
-                // 于是每个盒子几何都炸到 49152x32768 —— 就是卡包那一片灰板的来源。
-                // _Rect.zw 本身就是矩形尺寸(世界单位), 不再乘缩放; 另加 100 单位硬上限防炸。
-                float2 halfExt = min(size, float2(100.0, 100.0)) * 0.5 + pad;
-                float2 local = uv01 * (halfExt * 2.0) - halfExt;      // 已乘物体缩放的局部坐标
+                // v1.09 几何修正: 原版 BoosterBuyBox 预制体根节点 localScale=(0.75,0.75,0.5),
+                //   Shapes 的 Rect 尺寸(0.81x1.0)要乘这个缩放才是世界尺寸 0.6075x0.75。
+                //   v0.64 为了躲开 mesh 的假 bounds(49152x32768) 写成「不乘缩放」, 结果把 0.75 抵消掉了:
+                //   盒子画成 0.81 宽, 而相邻盒 pitch=Distance=0.8 ⇒ 盒间只剩 0 缝, 8 个盒子连成一整条黑带。
+                //   原版同位置盒宽 0.6075 / pitch 0.8 ⇒ 缝占 24%(截图实测 148px pitch / 113px 盒 / 35px 缝)。
+                //   这里恢复「世界尺寸 = _Rect.zw × objScale」, 并把 100 单位上限加在世界尺寸上防炸。
+                float2 worldSize = abs(size * objScale);
+                float2 clamped  = min(worldSize, float2(100.0, 100.0));
+                float2 halfExtW = clamped * 0.5;
+                float2 localW   = uv01 * (halfExtW * 2.0) - halfExtW;   // 世界空间偏移
 
-                float3 wp = mul(unity_ObjectToWorld, float4(local / max(objScale, 1e-6), 0, 1)).xyz;
+                float3 wp = mul(unity_ObjectToWorld, float4(localW / max(objScale, 1e-6), 0, 1)).xyz;
                 o.pos = mul(unity_MatrixVP, float4(wp, 1.0));
 
-                o.p = float4(local, sign(local));                     // zw: 象限符号
-                o.r = float4(0, 0, abs(min(size, float2(100.0, 100.0))));
-
-                // 填充参考: _FillType==-1 传 0(纯色); 否则传 参考点→_FillStart 的向量
-                float3 refPos = _FillSpace > 0.5 ? wp : float3(local, 0);
+                o.p = float4(localW, sign(localW));                   // zw: 象限符号
+                o.r = float4(clamped * 0.5, clamped);                 // zw: 世界全尺寸
+                // 圆角半径与描边厚度在形状空间里, 乘同一缩放才是世界尺寸
+                o.corn = _CornerRadii * min(objScale.x, objScale.y);
+                o.th   = _Thickness * 0.5 * (objScale.x + objScale.y);
+                float3 refPos = _FillSpace > 0.5 ? wp : float3(localW, 0);
                 o.fill = _FillType < -0.5 ? float3(0, 0, 0) : refPos - _FillStart.xyz;
                 return o;
             }
@@ -132,15 +139,15 @@ Shader "Shapes/Rect Opaque"
                 #ifdef CORNER_RADIUS
                     // 12_PS: 用局部坐标符号选角, 半径按 size 一半截断
                     float rr = 0.0;
-                    rr = i.p.z > 0.0 ? (i.p.w > 0.0 ? _CornerRadii.z : _CornerRadii.w)
-                                     : (i.p.w > 0.0 ? _CornerRadii.x : _CornerRadii.y);
+                    rr = i.p.z > 0.0 ? (i.p.w > 0.0 ? i.corn.z : i.corn.w)
+                                     : (i.p.w > 0.0 ? i.corn.x : i.corn.y);
                     r = min(min(size.x, size.y) * 0.5, rr);
                 #endif
 
                 float d = sdRect(p, h, r);
 
                 #ifdef BORDERED
-                    float t = max(_Thickness, 0.0);
+                    float t = max(i.th, 0.0);
                     float band = abs(d + t * 0.5) - abs(t) * 0.5;   // 10_PS 第 17~18 行
                     d = band;
                 #endif
