@@ -3,30 +3,35 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using UnityEngine.InputSystem.EnhancedTouch;
+using UnityEngine.InputSystem;
 
 namespace StacklandsPort
 {
     /// <summary>
-    /// v1.18: 列表滑动重做(替换 PortInputFix 里那套"补 raycastPadding"的猜测式修补)。
+    /// v1.22: 列表滑动重做第二版。
     ///
-    /// 病根有两条, 都在 v1.15 日志里有数字:
-    ///  ① 设置页 Scroll View 450x758, Content sz=0x0 —— 内容高度为 0, ScrollRect 判定"无需滚动",
-    ///     手指划到底也一动不动。
-    ///  ② 任务列 Scroll View 330x289, Content 0x182(高 182) —— 内容比视口还矮, 同样不滚。
-    ///     内容高度由 VerticalLayoutGroup/ContentSizeFitter 算, 它们依赖 Canvas 布局重建,
-    ///     在这些"运行时新建 + 打开时才激活"的面板上经常没跑起来, 高度就停在 0。
+    /// v1.18 那版读的是 EnhancedTouch —— 但 v1.18 真机日志里 [Scroll] 一条"接管"都没有,
+    /// 只有 audit。查日志第 25 行: 旧版 Input 抛 InvalidOperationException, 说明工程是
+    /// "Input System only" 后端; 而 UI 点击正常说明指针事件是活的。既然指针是活的,
+    /// 就不再自己猜触摸设备, 直接轮询 InputSystem.Pointer.current(鼠标/触摸同一接口)。
     ///
-    /// 做法(不问 UGUI 要答案, 自己算自己滚):
-    ///  - 内容高度: 按子项实际高度+spacing+padding 重新求和, 与 LayoutGroup 结果取大者写回 sizeDelta。
-    ///  - 指针: 手指按下时射线找最上层、内容确实可滚的 ScrollRect, 接管这一根手指;
-    ///    拖动时直接改 verticalNormalizedPosition(1:1 跟手, 无惯性延迟); 接管期间临时关掉
-    ///    ScrollRect.vertical, 避免 UGUI 的 Drag 再叠加一份位移(否则速度翻倍、手感发飘)。
-    ///  - 横向/纵向判定: 首帧位移 |dy| > |dx|*1.2 才当作滚动, 否则交还给按钮点击。
+    /// 病根仍是两条数字:
+    ///  ① 设置页选项列表 Content 高度算不出来(ModOptionsScreen content=0 / OptionsScreen 1110 vs 视口 886),
+    ///     VerticalLayoutGroup 在这类"运行时新建 + 打开才激活"的面板上没跑起来。
+    ///  ② 任务/主意列表 Content 182 / 70, 比视口还矮 —— 子项高度没被布局算出来, 于是既滚不动也看不全。
+    ///
+    /// 做法:
+    ///  - 布局兜底 FixLayout: 自底向上 ForceRebuildLayoutImmediate(子项 → 内容), 再取
+    ///    LayoutUtility.GetPreferredHeight; 仍偏小就按锚点类型正确写 sizeDelta(拉伸锚点时是 need-parentH)。
+    ///  - 指针: 轮询 Pointer.current, 按下时射线找最上层且 extra>0 的 ScrollRect, 位移超阈值后接管,
+    ///    接管期间临时 sr.vertical=false 避免 UGUI 自己再挪一份; 直接改 verticalNormalizedPosition, 1:1 跟手。
+    ///  - 卡场自己那个 Screen/Cards/Scroll 明确跳过, 免得抢走拖卡。
+    ///  - 每次按下都写一行 [Scroll]指针, 没接管也写, 这样"到底有没有指针"和"要不要滚"一眼可分。
     /// </summary>
     public class PortScrollRouter : MonoBehaviour
     {
         const string Tag = "[Scroll]";
+        const float OwnThreshold = 12f;   // 像素; 小于这个当点击
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -36,29 +41,21 @@ namespace StacklandsPort
             go.AddComponent<PortScrollRouter>();
         }
 
-        struct Grab
-        {
-            public ScrollRect sr;
-            public float lastY;
-            public float movedY;
-            public bool owns;      // 已判定为纵向滚动, 已临时关掉 sr.vertical
-            public bool prevVertical;
-        }
-
-        readonly Dictionary<int, Grab> _grabs = new Dictionary<int, Grab>();
+        ScrollRect _sr;              // 当前按住的列表
+        bool _owning;
+        bool _wasPressed;
+        bool _prevVertical;
+        float _lastY;
+        float _movedY;
+        Vector2 _downPos;
         float _nextAudit;
         int _audits;
-
-        void Awake()
-        {
-            try { EnhancedTouchSupport.Enable(); } catch { }
-        }
 
         void Update()
         {
             try { Poll(); } catch (Exception e) { PortLog.Write(Tag + "异常 " + e.GetType().Name + " " + e.Message); }
 
-            if (_audits < 3 && Time.unscaledTime >= _nextAudit)
+            if (_audits < 2 && Time.unscaledTime >= _nextAudit)
             {
                 _nextAudit = Time.unscaledTime + 6f;
                 _audits++;
@@ -68,63 +65,70 @@ namespace StacklandsPort
 
         void Poll()
         {
-            var touches = UnityEngine.InputSystem.EnhancedTouch.Touch.activeTouches;
-            for (int i = 0; i < touches.Count; i++)
+            var p = Pointer.current;
+            if (p == null) return;
+
+            Vector2 pos = p.position.ReadValue();
+            bool pressed = p.press.isPressed;
+
+            if (pressed && !_wasPressed)
             {
-                var t = touches[i];
-                int id = t.touchId;
-                Vector2 pos = t.screenPosition;
-
-                if (t.phase == UnityEngine.InputSystem.TouchPhase.Began)
+                _wasPressed = true;
+                _downPos = pos;
+                _lastY = pos.y;
+                _movedY = 0f;
+                _owning = false;
+                _sr = FindScrollable(pos);
+                PortLog.Write(Tag + "指针按下 " + pos.x.ToString("0") + "," + pos.y.ToString("0") +
+                              (_sr != null ? (" 命中 " + Name(_sr) + " extra=" + Extra(_sr).ToString("0") + "px")
+                                           : " 未命中可滚列表"));
+            }
+            else if (!pressed && _wasPressed)
+            {
+                _wasPressed = false;
+                if (_owning && _sr != null)
                 {
-                    var sr = FindScrollable(pos);
-                    if (sr != null)
-                    {
-                        var g = new Grab();
-                        g.sr = sr;
-                        g.lastY = pos.y;
-                        g.prevVertical = sr.vertical;
-                        _grabs[id] = g;
-                    }
+                    _sr.vertical = _prevVertical;
+                    PortLog.Write(Tag + Name(_sr) + " 抬起 moved=" + _movedY.ToString("0") + "px");
                 }
-                else if (t.phase == UnityEngine.InputSystem.TouchPhase.Moved ||
-                         t.phase == UnityEngine.InputSystem.TouchPhase.Stationary)
-                {
-                    if (!_grabs.TryGetValue(id, out var g)) continue;
-                    float dy = pos.y - g.lastY;
-                    g.lastY = pos.y;
+                _owning = false;
+                _sr = null;
+            }
+            else if (pressed && _sr != null)
+            {
+                float dy = pos.y - _lastY;
+                _lastY = pos.y;
 
-                    if (!g.owns)
-                    {
-                        if (Mathf.Abs(dy) < 6f) { _grabs[id] = g; continue; }
-                        g.owns = true;
-                        g.prevVertical = g.sr.vertical;
-                        g.sr.vertical = false;      // 关掉 UGUI 自己那份拖拽
-                        PortLog.Write(Tag + g.sr.name + " 接管, extra=" + Extra(g.sr).ToString("0.0") + "px");
-                    }
-
-                    float extra = Extra(g.sr);
-                    if (extra > 1f)
-                    {
-                        float p = g.sr.verticalNormalizedPosition;
-                        g.sr.verticalNormalizedPosition = Mathf.Clamp01(p + dy / extra);
-                    }
-                    g.movedY += Mathf.Abs(dy);
-                    _grabs[id] = g;
-                }
-                else if (t.phase == UnityEngine.InputSystem.TouchPhase.Ended ||
-                         t.phase == UnityEngine.InputSystem.TouchPhase.Canceled)
+                if (!_owning)
                 {
-                    if (!_grabs.TryGetValue(id, out var g)) continue;
-                    if (g.owns && g.sr != null) g.sr.vertical = g.prevVertical;
-                    if (g.movedY > 4f)
-                        PortLog.Write(Tag + (g.sr != null ? g.sr.name : "?") + " 抬起 moved=" + g.movedY.ToString("0.0") + "px");
-                    _grabs.Remove(id);
+                    if (Mathf.Abs(pos.y - _downPos.y) < OwnThreshold && Mathf.Abs(pos.x - _downPos.x) < OwnThreshold) return;
+                    if (Mathf.Abs(pos.y - _downPos.y) <= Mathf.Abs(pos.x - _downPos.x)) { _sr = null; return; } // 横向手势不当滚动
+                    _owning = true;
+                    _prevVertical = _sr.vertical;
+                    _sr.vertical = false;
+                    _sr.velocity = Vector2.zero;
+                    PortLog.Write(Tag + Name(_sr) + " 接管, extra=" + Extra(_sr).ToString("0") + "px");
                 }
+
+                float extra = Extra(_sr);
+                if (extra > 1f)
+                {
+                    float v = _sr.verticalNormalizedPosition;
+                    _sr.verticalNormalizedPosition = Mathf.Clamp01(v + dy / extra);
+                }
+                _movedY += Mathf.Abs(dy);
             }
         }
 
-        /// <summary>手指底下最上层且内容确实可滚的 ScrollRect。</summary>
+        static string Name(ScrollRect sr) { return sr != null ? sr.transform.name : "?"; }
+
+        static bool Skip(ScrollRect sr)
+        {
+            // 卡场那块 ScrollRect 是给拖卡/平移用的, 抢了会跟卡牌拖拽打架
+            string s = sr.transform.name;
+            return s == "Scroll" || s == "Cards";
+        }
+
         static ScrollRect FindScrollable(Vector2 screen)
         {
             var es = EventSystem.current;
@@ -142,7 +146,8 @@ namespace StacklandsPort
                 var sr = go.GetComponentInParent<ScrollRect>();
                 if (sr == null || sr.content == null || sr.viewport == null) continue;
                 if (!sr.isActiveAndEnabled || !sr.content.gameObject.activeInHierarchy) continue;
-                EnsureSize(sr);
+                if (Skip(sr)) continue;
+                FixLayout(sr);
                 if (Extra(sr) > 1f) return sr;
             }
             return null;
@@ -155,38 +160,55 @@ namespace StacklandsPort
             return sr.content.rect.height - sr.viewport.rect.height;
         }
 
-        /// <summary>内容高度兜底: 布局组算出来的不可信时, 按子项高度求和写回。</summary>
-        static void EnsureSize(ScrollRect sr)
+        /// <summary>
+        /// 布局兜底: 子项 → 内容自底向上重建, 再按 PreferredHeight 校正内容高度。
+        /// 拉伸锚点下 sizeDelta.y 是"高度 - 父高", 直接写 need 会越修越高, 所以分情况。
+        /// </summary>
+        static void FixLayout(ScrollRect sr)
         {
             var content = sr.content;
             if (content == null) return;
 
-            float viewH = sr.viewport != null ? sr.viewport.rect.height : 0f;
-            float byLayout = content.rect.height;
-
-            float sum = 0f; int n = 0; float spacing = 0f;
-            var vlg = content.GetComponent<VerticalLayoutGroup>();
-            if (vlg != null) spacing = vlg.spacing;
             for (int i = 0; i < content.childCount; i++)
             {
                 var ch = content.GetChild(i) as RectTransform;
                 if (ch == null || !ch.gameObject.activeSelf) continue;
-                if (ch.anchorMin.y == ch.anchorMax.y && ch.anchorMax.y == 0f) continue; // 装饰性子项
-                float h = ch.rect.height;
-                if (h < 1f) h = ch.sizeDelta.y;
-                if (h < 1f) continue;
-                sum += h; n++;
+                LayoutRebuilder.ForceRebuildLayoutImmediate(ch);
             }
-            if (n > 0) sum += spacing * (n - 1);
-            float need = Mathf.Max(byLayout, sum);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(content);
 
-            if (need < viewH + 1f) return;                 // 真的没什么可滚
-            if (need > byLayout + 1f)
+            float viewH = sr.viewport != null ? sr.viewport.rect.height : 0f;
+            float curH = content.rect.height;
+            var fitter = content.GetComponent<ContentSizeFitter>();
+            if (fitter != null && fitter.verticalFit == ContentSizeFitter.FitMode.PreferredSize)
+                return;   // 内容高度由 Fitter 负责, 再插手会打架
+            float need = LayoutUtility.GetPreferredHeight(content);
+            if (need < 1f && content.childCount > 0)
             {
-                content.sizeDelta = new Vector2(content.sizeDelta.x, need);
-                LayoutRebuilder.ForceRebuildLayoutImmediate(content);
-                PortLog.Write(Tag + sr.name + " 内容高修正 " + byLayout.ToString("0") + " → " + need.ToString("0"));
+                // 没有 LayoutGroup 就按子项高度求和
+                float sum = 0f; int n = 0;
+                for (int i = 0; i < content.childCount; i++)
+                {
+                    var ch = content.GetChild(i) as RectTransform;
+                    if (ch == null || !ch.gameObject.activeSelf) continue;
+                    if (ch.anchorMin.y == ch.anchorMax.y && ch.anchorMax.y == 0f) continue;
+                    float h = ch.rect.height;
+                    if (h < 1f) h = ch.sizeDelta.y;
+                    if (h < 1f) continue;
+                    sum += h; n++;
+                }
+                if (n > 0) need = sum;
             }
+            if (need < viewH + 1f) return;
+            if (need <= curH + 1f) return;
+
+            bool stretched = !Mathf.Approximately(content.anchorMin.y, content.anchorMax.y);
+            float parentH = content.parent is RectTransform pr ? pr.rect.height : 0f;
+            float target = stretched ? need - parentH : need;
+            content.sizeDelta = new Vector2(content.sizeDelta.x, target);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            PortLog.Write(Tag + Name(sr) + " 内容高修正 " + curH.ToString("0") + " → " +
+                          content.rect.height.ToString("0") + " (need=" + need.ToString("0") + " 视口=" + viewH.ToString("0") + ")");
         }
 
         static void Audit()
@@ -196,11 +218,12 @@ namespace StacklandsPort
             {
                 var sr = all[i];
                 if (sr == null || sr.viewport == null) continue;
-                EnsureSize(sr);
+                FixLayout(sr);
                 var vp = sr.viewport.GetComponent<Graphic>();
                 PortLog.Write(Tag + "audit " + Path(sr.transform) + " view=" + sr.viewport.rect.height.ToString("0") +
                               " content=" + sr.content.rect.height.ToString("0") +
                               " extra=" + Extra(sr).ToString("0") +
+                              " 子项=" + sr.content.childCount +
                               " vertical=" + sr.vertical + " viewportGraphic=" + (vp != null ? vp.GetType().Name : "NULL"));
             }
         }
