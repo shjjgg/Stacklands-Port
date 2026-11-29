@@ -169,7 +169,7 @@ namespace StacklandsPort
             try
             {
                 var mats = new List<Material>();
-                var rds = new List<MeshRenderer>();
+                var rds = new List<Renderer>();
                 var c = root;
                 int idx = 0;
                 while (c != null && idx < 6)
