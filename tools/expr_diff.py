@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+expr_diff.py —— 算式数值等价测试（第 1 层）
+
+思路：
+  原版 GLSL（spirv-cross 的 SSA 形态）与端口 HLSL 都按"名字 = 表达式"解析出来，
+  同喂一组数值输入（uv 网格 + 已知常量），两边各算一遍，逐点比标量/向量输出。
+  差异定位到具体变量，而不是"整体不对"。
+
+为什么这样能抓到 ringP 掉 +pivot 那类问题：
+  原版 _348（光环权重）在 uv=(0.5,0.52) 附近应为 1（圆心处），
+  端口少一项时同一点算出来是 0，差值 1.0，直接报 FAIL。
+
+用法：
+  python3 tools/expr_diff.py                 # 跑登记表里的全部映射
+  python3 tools/expr_diff.py --selfcheck     # 用"修复前"的版本来验证工具确实能报错
+  python3 tools/expr_diff.py --const         # 附带常量多重集审计
+"""
+import argparse
+import math
+import re
+import sys
+
+# ---------------------------------------------------------------- 表达式解析
+
+TOKEN = re.compile(r"""
+    (?P<num>[0-9]+(?:\.[0-9]*)?(?:[eE][+-]?[0-9]+)?[fF]?)
+  | (?P<ident>[A-Za-z_][A-Za-z_0-9]*)
+  | (?P<op>\|\||&&|==|!=|<=|>=|<<|>>|\+|-|\*|/|%|<|>|!|~|&|\||\^|\?)
+  | (?P<punc>[()\[\],.:])
+  | (?P<ws>\s+)
+""", re.VERBOSE)
+
+
+def tokenize(s):
+    i, out = 0, []
+    while i < len(s):
+        m = TOKEN.match(s, i)
+        if not m:
+            raise ValueError("无法分词 @" + str(i) + ": " + s[i:i + 20])
+        i = m.end()
+        kind = m.lastgroup
+        if kind == "ws":
+            continue
+        out.append((kind, m.group()))
+    return out
+
+
+def to_float(tok):
+    t = tok.rstrip("fF")
+    return float(t)
+
+
+class Parser:
+    """极简 C 风格表达式解析：三元 > || > && > 比较 > 加减 > 乘除 > 一元 > 后缀"""
+
+    PREC = {"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
+            "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
+
+    def __init__(self, toks):
+        self.t = toks
+        self.i = 0
+
+    def peek(self, k=0):
+        j = self.i + k
+        return self.t[j] if j < len(self.t) else (None, None)
+
+    def eat(self, val=None):
+        tok = self.peek()
+        if val is not None and tok[1] != val:
+            raise ValueError("期望 " + val + " 实得 " + str(tok))
+        self.i += 1
+        return tok
+
+    def parse(self):
+        node = self.ternary()
+        if self.i != len(self.t):
+            raise ValueError("多余记号: " + str(self.t[self.i:]))
+        return node
+
+    def ternary(self):
+        cond = self.binary(1)
+        if self.peek()[1] == "?":
+            self.eat("?")
+            a = self.ternary()
+            self.eat(":")
+            b = self.ternary()
+            return ("?:", cond, a, b)
+        return cond
+
+    def binary(self, minprec):
+        lhs = self.unary()
+        while True:
+            tok = self.peek()
+            op = tok[1]
+            prec = self.PREC.get(op)
+            if prec is None or prec < minprec:
+                return lhs
+            self.eat()
+            rhs = self.binary(prec + 1)
+            lhs = ("bin", op, lhs, rhs)
+
+    def unary(self):
+        tok = self.peek()
+        if tok[1] in ("-", "+", "!"):
+            self.eat()
+            return ("un", tok[1], self.unary())
+        return self.postfix(self.primary())
+
+    def primary(self):
+        kind, val = self.peek()
+        if kind == "num":
+            self.eat()
+            return ("num", to_float(val))
+        if kind == "ident":
+            self.eat()
+            name = val
+            # 成员访问 a.b 视为一个整体名字（如 cb0._m19 由 env 提供）
+            while self.peek()[1] == "." and self.peek(1)[0] == "ident":
+                self.eat(".")
+                name += "." + self.eat()[1]
+            if self.peek()[1] == "(":
+                self.eat("(")
+                args = []
+                if self.peek()[1] != ")":
+                    args.append(self.ternary())
+                    while self.peek()[1] == ",":
+                        self.eat(",")
+                        args.append(self.ternary())
+                self.eat(")")
+                return ("call", name, args)
+            return ("var", name)
+        if val == "(":
+            self.eat("(")
+            node = self.ternary()
+            self.eat(")")
+            return node
+        raise ValueError("无法解析的主项: " + str((kind, val)))
+
+    def postfix(self, node):
+        # .xyzw / .rgba 取分量
+        while True:
+            tok = self.peek()
+            if tok[1] == "." and self.peek(1)[0] == "ident":
+                self.eat(".")
+                swz = self.eat()[1]
+                node = ("swz", node, swz)
+                continue
+            return node
+
+
+# ---------------------------------------------------------------- 数值求值
+
+class Eval:
+    def __init__(self, env, aa=1.0 / 256.0):
+        self.env = env
+        self.aa = aa
+
+    # 值统一成 float 或 tuple
+    @staticmethod
+    def _f(v):
+        return v[0] if isinstance(v, tuple) else v
+
+    def call(self, name, a):
+        f = self._f
+        n = name
+        if n in ("float", "half"):
+            return f(a[0])
+        if n in ("vec2", "float2"):
+            return tuple(f(x) for x in (a if len(a) == 2 else (a[0], a[0])))
+        if n in ("vec3", "float3"):
+            return tuple(f(x) for x in (a if len(a) == 3 else (a[0], a[0], a[0])))
+        if n in ("vec4", "float4"):
+            if len(a) == 4:
+                return tuple(f(x) for x in a)
+            if len(a) == 3:
+                return (f(a[0]), f(a[1]), f(a[2]), 1.0)
+            return (f(a[0]), f(a[0]), f(a[0]), f(a[0]))
+        if n == "fma":
+            x, y, z = f(a[0]), f(a[1]), f(a[2])
+            return x * y + z
+        if n in ("dp2_f32",):
+            x, y = a
+            return sum(p * q for p, q in zip(x, y))
+        if n in ("dp3_f32",):
+            x, y = a
+            return sum(p * q for p, q in zip(x, y))
+        if n in ("dp4_f32",):
+            x, y = a
+            return sum(p * q for p, q in zip(x, y))
+        if n in ("spvNClamp", "clamp", "saturate"):
+            lo, hi = (0.0, 1.0) if n in ("spvNClamp", "saturate") and len(a) == 1 else (f(a[1]), f(a[2]))
+            v = f(a[0])
+            return max(lo, min(hi, v))
+        if n in ("spvNMax", "max"):
+            return max(f(a[0]), f(a[1])) if len(a) > 1 else f(a[0])
+        if n == "min":
+            return min(f(a[0]), f(a[1]))
+        if n == "abs":
+            v = a[0]
+            return tuple(abs(x) for x in v) if isinstance(v, tuple) else abs(v)
+        if n == "sqrt":
+            return math.sqrt(max(f(a[0]), 0.0))
+        if n == "inversesqrt":
+            return 1.0 / math.sqrt(max(f(a[0]), 1e-12))
+        if n == "length":
+            v = a[0]
+            return math.sqrt(sum(x * x for x in v)) if isinstance(v, tuple) else abs(v)
+        if n == "normalize":
+            v = a[0]
+            m = math.sqrt(sum(x * x for x in v)) or 1.0
+            return tuple(x / m for x in v)
+        if n == "sin":
+            return math.sin(f(a[0]))
+        if n == "cos":
+            return math.cos(f(a[0]))
+        if n == "roundEven" or n == "round":
+            return float(round(f(a[0])))
+        if n in ("fract", "frac"):
+            v = f(a[0])
+            return v - math.floor(v)
+        if n == "step":
+            return 1.0 if f(a[1]) >= f(a[0]) else 0.0
+        if n == "lerp":
+            t = f(a[2])
+            x, y = a[0], a[1]
+            if isinstance(x, tuple):
+                return tuple(p + (q - p) * t for p, q in zip(x, y))
+            return x + (y - x) * t
+        if n in ("dFdx", "dFdy", "ddx", "ddy"):
+            return self.aa
+        raise ValueError("未实现的内建函数: " + n)
+
+    def ev(self, node):
+        kind = node[0]
+        if kind == "num":
+            return node[1]
+        if kind == "var":
+            if node[1] in self.env:
+                return self.env[node[1]]
+            raise KeyError(node[1])
+        if kind == "call":
+            return self.call(node[1], [self.ev(x) for x in node[2]])
+        if kind == "swz":
+            v = self.ev(node[1])
+            idx = "xyzw".index(node[2][0])
+            if isinstance(v, tuple):
+                return tuple(v["xyzw".index(c)] for c in node[2]) if len(node[2]) > 1 else v[idx]
+            return v
+        if kind == "un":
+            v = self.ev(node[2])
+            if node[1] == "-":
+                return tuple(-x for x in v) if isinstance(v, tuple) else -v
+            if node[1] == "!":
+                return 0.0 if self._f(v) != 0.0 else 1.0
+            return v
+        if kind == "bin":
+            op = node[1]
+            x = self._f(self.ev(node[2]))
+            y = self._f(self.ev(node[3]))
+            if op == "+": return x + y
+            if op == "-": return x - y
+            if op == "*": return x * y
+            if op == "/": return x / y if y != 0 else 0.0
+            if op == "%": return x % y if y != 0 else 0.0
+            if op == "<": return 1.0 if x < y else 0.0
+            if op == "<=": return 1.0 if x <= y else 0.0
+            if op == ">": return 1.0 if x > y else 0.0
+            if op == ">=": return 1.0 if x >= y else 0.0
+            if op == "==": return 1.0 if x == y else 0.0
+            if op == "!=": return 1.0 if x != y else 0.0
+            if op == "&&": return 1.0 if (x != 0 and y != 0) else 0.0
+            if op == "||": return 1.0 if (x != 0 or y != 0) else 0.0
+            raise ValueError("未实现的运算符: " + op)
+        if kind == "?:":
+            return self.ev(node[1 + (1 if self._f(self.ev(node[1])) != 0 else 2)])
+        raise ValueError("未知节点: " + kind)
+
+
+# ---------------------------------------------------------------- 文件解析
+
+GLSL_ASSIGN = re.compile(r"^\s*(?:precise\s+)?(float|vec2|vec3|vec4|bool|int|uint)\s+(_\w+)\s*=\s*(.+);\s*$")
+PORT_ASSIGN = re.compile(r"^\s*(?:float|float2|float3|float4|half|half2|half3|half4)?\s*([A-Za-z_]\w*)\s*=\s*(.+);\s*$")
+SKIP_PORT = ("if", "for", "while", "return", "else", "switch", "case", "break", "continue")
+
+
+def load_glsl(path):
+    out = {}
+    for line in open(path, encoding="utf-8", errors="ignore"):
+        m = GLSL_ASSIGN.match(line)
+        if m:
+            out[m.group(2).strip()] = m.group(3).strip()
+    return out
+
+
+def load_port(path):
+    out = {}
+    raw = []
+    for line in open(path, encoding="utf-8", errors="ignore"):
+        s = line.split("//")[0].rstrip()
+        if not s.strip():
+            continue
+        raw.append(s)
+    # 跨行拼接：以 ';' 结尾才算一条语句
+    buf = ""
+    for s in raw:
+        if any(s.strip().startswith(k) for k in SKIP_PORT) and not buf:
+            continue
+        buf = (buf + " " + s.strip()) if buf else s
+        if ";" in buf:
+            buf = buf.strip()
+            m = PORT_ASSIGN.match(buf)
+            if m and m.group(2).strip():
+                name, rhs = m.group(1), m.group(2).strip()
+                if name not in out:
+                    out[name] = rhs
+            buf = ""
+    return out
+
+
+LIT = re.compile(r"(?<![\w.])(\d+\.\d+(?:[eE][+-]?\d+)?)(?![\w.])")
+COLLECT = set()   # 闭包内出现的字面数（--const 用）
+
+
+def resolve(name, table, env, cache, evaluator):
+    """递归求值：名字 → 表里的 RHS；表里没有的走 env。"""
+    if name in cache:
+        return cache[name]
+    if name in env:
+        return env[name]
+    if name in table:
+        pass
+    elif "." in name and all(ch in "xyzwrgba" for ch in name.split(".")[-1]):
+        base, _, swz = name.rpartition(".")
+        v = resolve(base, table, env, cache, evaluator)
+        if isinstance(v, tuple):
+            return v["xyzw".index(swz[0])] if len(swz) == 1 else tuple(v["xyzw".index(c)] for c in swz)
+        return v
+    if name in table:
+        rhs = table[name]
+        for m in LIT.finditer(rhs):
+            COLLECT.add(round(float(m.group(1)), 6))
+        try:
+            node = Parser(tokenize(rhs)).parse()
+            val = eval_node(node, table, env, cache, evaluator)
+        except Exception as e:
+            raise ValueError("求值 " + name + " = " + rhs + " 失败: " + str(e))
+        cache[name] = val
+        return val
+    if name in env:
+        return env[name]
+    raise KeyError(name)
+
+
+def eval_node(node, table, env, cache, evaluator):
+    kind = node[0]
+    if kind == "var":
+        return resolve(node[1], table, env, cache, evaluator)
+    if kind == "num":
+        return node[1]
+    if kind == "swz":
+        v = eval_node(node[1], table, env, cache, evaluator)
+        if isinstance(v, tuple):
+            if len(node[2]) == 1:
+                return v["xyzw".index(node[2])]
+            return tuple(v["xyzw".index(c)] for c in node[2])
+        return v
+    if kind == "un":
+        v = eval_node(node[2], table, env, cache, evaluator)
+        if node[1] == "-":
+            return tuple(-x for x in v) if isinstance(v, tuple) else -v
+        if node[1] == "!":
+            return 0.0 if (v[0] if isinstance(v, tuple) else v) != 0 else 1.0
+        return v
+    if kind == "bin":
+        x = eval_node(node[2], table, env, cache, evaluator)
+        y = eval_node(node[3], table, env, cache, evaluator)
+        return Eval._bin(node[1], x, y)
+    if kind == "?:":
+        c = eval_node(node[1], table, env, cache, evaluator)
+        c = c[0] if isinstance(c, tuple) else c
+        return eval_node(node[2] if c != 0 else node[3], table, env, cache, evaluator)
+    if kind == "call":
+        args = [eval_node(a, table, env, cache, evaluator) for a in node[2]]
+        return evaluator.call(node[1], args)
+    raise ValueError("未知节点 " + kind)
+
+
+def _bin(op, x, y):
+    fx = x[0] if isinstance(x, tuple) else x
+    fy = y[0] if isinstance(y, tuple) else y
+    if op == "+": return fx + fy
+    if op == "-": return fx - fy
+    if op == "*": return fx * fy
+    if op == "/": return fx / fy if fy != 0 else 0.0
+    if op == "<": return 1.0 if fx < fy else 0.0
+    if op == "<=": return 1.0 if fx <= fy else 0.0
+    if op == ">": return 1.0 if fx > fy else 0.0
+    if op == ">=": return 1.0 if fx >= fy else 0.0
+    if op == "==": return 1.0 if fx == fy else 0.0
+    if op == "!=": return 1.0 if fx != fy else 0.0
+    if op == "&&": return 1.0 if (fx != 0 and fy != 0) else 0.0
+    if op == "||": return 1.0 if (fx != 0 or fy != 0) else 0.0
+    raise ValueError("未实现的运算符 " + op)
+
+
+Eval._bin = staticmethod(_bin)
+
+
+# ---------------------------------------------------------------- 用例登记
+# 只登记"能在纯数值上等价判定"的量：不依赖贴图采样、不依赖逐像素随机数哈希的确定性中间量。
+CASES = [
+    dict(
+        label="CardShaderTest 光环权重（用户说'圆盘偏上'那圈）",
+        glsl="shader_extract/glsl_hifi/Custom__CardShaderTest__16_PS.glsl",
+        glsl_node="_348",
+        port="Assets/Shaders/Common/CardAlbedo.cginc",
+        port_var="ring",
+        hsi=0.0, chest=0.0,
+    ),
+    dict(
+        label="CardShaderTest 插画 UV（含 pivot/zoom）",
+        glsl="shader_extract/glsl_hifi/Custom__CardShaderTest__16_PS.glsl",
+        glsl_node="_246",
+        port="Assets/Shaders/Common/CardAlbedo.cginc",
+        port_var="iconUv.y",
+        hsi=0.0, chest=0.0,
+    ),
+    dict(
+        label="BoosterShader 圆点（封面中央徽章环）",
+        glsl="shader_extract/glsl_hifi/Custom__BoosterShader__08_PS.glsl",
+        glsl_node="_267",
+        port="Assets/Shaders/Common/BoosterAlbedo.cginc",
+        port_var="circle",
+        hsi=0.0, chest=0.0,
+    ),
+]
+
+GRID = [i / 12.0 for i in range(13)]
+
+
+def run_case(c, port_override=None, verbose=True):
+    glsl_tab = load_glsl(c["glsl"])
+    port_tab = load_port(c["port"])
+    if port_override:
+        for k, v in port_override.items():
+            port_tab[k] = v
+    ev = Eval({})
+    worst = 0.0
+    worst_at = None
+    rows = []
+    for u in GRID:
+        for v in GRID:
+            genv = {"TEXCOORD": (u, v), "TEXCOORD.x": u, "TEXCOORD.y": v,
+                    "_208": u, "_215": v,
+                    "cb0._m19.x": c["hsi"], "cb0._m19.y": c["chest"]}
+            penv = {"uv": (u, v), "jx": u, "jy": v, "d1": 0.0, "d2": 0.0,
+                    "_HasSecondaryIcon": c["hsi"], "_IsChest": c["chest"]}
+            try:
+                gv = resolve(c["glsl_node"], glsl_tab, genv, {}, ev)
+            except Exception as e:
+                return False, "原版求值失败: " + str(e), []
+            try:
+                pv = resolve(c["port_var"], port_tab, penv, {}, ev)
+            except Exception as e:
+                return False, "端口求值失败: " + str(e), []
+            g = gv[0] if isinstance(gv, tuple) else gv
+            p = pv[0] if isinstance(pv, tuple) else pv
+            d = abs(g - p)
+            if d > worst:
+                worst, worst_at = d, (u, v, g, p)
+            if d > 1e-4:
+                rows.append((u, v, g, p, d))
+    ok = worst < 1e-4
+    msg = "maxΔ=" + ("%.6f" % worst) + (" @uv=(%.3f,%.3f) 原版=%.4f 端口=%.4f" % worst_at if worst_at else "")
+    return ok, msg, rows
+
+
+def const_audit(c):
+    global COLLECT
+    u = GRID[3]
+    ev = Eval({})
+    genv = {"TEXCOORD": (u, u), "TEXCOORD.x": u, "TEXCOORD.y": u, "_208": u, "_215": u,
+            "cb0._m19.x": c["hsi"], "cb0._m19.y": c["chest"]}
+    penv = {"uv": (u, u), "jx": u, "jy": u, "d1": 0.0, "d2": 0.0,
+            "_HasSecondaryIcon": c["hsi"], "_IsChest": c["chest"]}
+    COLLECT = set()
+    try:
+        resolve(c["glsl_node"], load_glsl(c["glsl"]), genv, {}, ev)
+    except Exception:
+        pass
+    gset, COLLECT = set(COLLECT), set()
+    try:
+        resolve(c["port_var"], load_port(c["port"]), penv, {}, ev)
+    except Exception:
+        pass
+    pset = set(COLLECT)
+    return sorted(gset - pset), sorted(pset - gset)
+
+
+def const_audit_FILE(c):
+    nums = {}
+    for path, tag in ((c["glsl"], "glsl"), (c["port"], "port")):
+        txt = open(path, encoding="utf-8", errors="ignore").read()
+        for m in re.finditer(r"(?<![\w.])(\d+\.\d+(?:[eE][+-]?\d+)?)", txt):
+            val = round(float(m.group(1)), 6)
+            nums.setdefault(val, {"glsl": 0, "port": 0})[tag] += 1
+    only_glsl = [k for k, v in nums.items() if v["glsl"] and not v["port"]]
+    only_port = [k for k, v in nums.items() if v["port"] and not v["glsl"]]
+    return only_glsl, only_port
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--selfcheck", action="store_true", help="用修复前的 ringP 验证工具能报错")
+    ap.add_argument("--const", action="store_true", help="同时做常量多重集审计")
+    ap.add_argument("--verbose", action="store_true")
+    a = ap.parse_args()
+
+    fail = 0
+    for c in CASES:
+        override = None
+        label = c["label"]
+        if a.selfcheck and "光环" in label:
+            # 修复前的写法：漏掉 +pivot
+            override = {"ringP": "float2((1.0 - jx - 0.5) * zoom, (1.0 - jy - pivot) * zoom - 0.5)"}
+            label += " [修复前]"
+        ok, msg, rows = run_case(c, override)
+        print(("PASS " if ok else "FAIL ") + label)
+        print("      " + msg)
+        if rows and a.verbose:
+            for r in rows[:5]:
+                print("       uv=(%.3f,%.3f) glsl=%.5f port=%.5f Δ=%.5f" % r)
+        if not ok:
+            fail += 1
+        if a.const:
+            og, op = const_audit(c)
+            if og:
+                print("      原版有、端口没有的字面数: " + ", ".join("%g" % x for x in sorted(og)[:12]))
+            if op:
+                print("      端口有、原版没有的字面数: " + ", ".join("%g" % x for x in sorted(op)[:12]))
+
+    print("\n结果: %d/%d PASS" % (len(CASES) - fail, len(CASES)))
+    return 1 if fail else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
