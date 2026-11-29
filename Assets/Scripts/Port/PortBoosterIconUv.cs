@@ -84,6 +84,61 @@ namespace StacklandsPort
                 catch (System.Exception e) { PortLog.Write(Tag + "GEO 异常 " + e.Message); }
             }
 
+            // v1.28: 卡包旁那道巨大的黄绿色圆环刷痕, GEO 已证明卡包 prefab 下只有 6 个 renderer(没有多余 quad),
+            //   所以它来自**场景里别的物体**。这里把卡包周围 4 单位内、bounds 大于 1.5 的可见 renderer 全列出来,
+            //   一次定性(是 paint 装饰? 阴影 blob? 高亮圈?)。
+            readonly HashSet<int> _nearLogged = new HashSet<int>();
+
+            void LogNear(Boosterpack bp)
+            {
+                try
+                {
+                    int id = bp.GetInstanceID();
+                    if (!_nearLogged.Add(id)) return;
+                    Vector3 p0 = bp.transform.position;
+                    int n = 0;
+                    foreach (var r in UnityEngine.Object.FindObjectsOfType<Renderer>(true))
+                    {
+                        if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                        if (r.transform.IsChildOf(bp.transform)) continue;
+                        var b = r.bounds;
+                        float d = Vector3.Distance(b.center, p0);
+                        if (d > 5f) continue;
+                        if (b.size.magnitude < 1.2f) continue;
+                        if (n >= 14) break; n++;
+                        var sr = r as SpriteRenderer;
+                        string tex = "-", col = "-";
+                        if (sr != null && sr.sprite != null)
+                        {
+                            tex = sr.sprite.texture != null ? sr.sprite.texture.name : "-";
+                            col = sr.color.ToString("F2");
+                        }
+                        var mr = r as MeshRenderer;
+                        if (mr != null && mr.sharedMaterial != null)
+                        {
+                            tex = mr.sharedMaterial.HasProperty("_MainTex") && mr.sharedMaterial.GetTexture("_MainTex") != null
+                                ? mr.sharedMaterial.GetTexture("_MainTex").name : "-";
+                            col = mr.sharedMaterial.HasProperty("_Color") ? mr.sharedMaterial.GetColor("_Color").ToString("F2") : "-";
+                        }
+                        PortLog.Write(Tag + "NEAR " + r.GetType().Name + " '" + r.name + "' path=" + PathOf(r.transform)
+                            + " size=" + b.size.ToString("F2") + " center=" + b.center.ToString("F2")
+                            + " d=" + d.ToString("F2") + " tex=" + tex + " col=" + col
+                            + " mat=" + (mr != null && mr.sharedMaterial != null ? mr.sharedMaterial.name : "-"));
+                    }
+                    PortLog.Write(Tag + "NEAR 共 " + n + " 个");
+                }
+                catch (System.Exception e) { PortLog.Write(Tag + "NEAR 异常 " + e.Message); }
+            }
+
+            static string PathOf(Transform t)
+            {
+                var sb = new System.Text.StringBuilder();
+                var stack = new List<Transform>();
+                for (var x = t; x != null; x = x.parent) stack.Add(x);
+                for (int i = stack.Count - 1; i >= 0; i--) { if (i < stack.Count - 1) sb.Append('/'); sb.Append(stack[i].name); }
+                return sb.ToString();
+            }
+
             void Apply()
             {
                 // v0.80: v0.78 日志一直是 `在场上卡包=0`, 说明 Resources.FindObjectsOfTypeAll 这条路
@@ -147,6 +202,7 @@ namespace StacklandsPort
                     catch { }
 
                     if (!_geoLogged) { _geoLogged = true; LogGeo(bp); }
+                    LogNear(bp);
                     var m = bp.PackRenderer;
                     int n = m.sharedMaterials != null ? m.sharedMaterials.Length : 1;
                     for (int i = 0; i < n; i++)

@@ -46,11 +46,12 @@ float4 BoosterIcon(float2 rc)
                 //   采样坐标 = (_241, _238 + 0.02*cos(_241*30))
                 // viewDir = normalize(worldPos - cameraPos) (原版 TEXCOORD2 - cb1._m4 再单位化)。
                 // 贴图必须是 Repeat: 之前在 saturate(uv) 里单次采, 一张手推车被拉满整个方块, 所以和原版对不上。
-                float3 vd = normalize(worldPos - _WorldSpaceCameraPos.xyz);
-                float suY = uv.y + uv.y - vd.z * 5.0;
-                float suX = (uv.x + uv.y) - vd.x * 5.0 + 0.02 * sin(suY * 10.0);
-                suY += 0.02 * cos(suX * 30.0);
-                float4 rain = BoosterIcon(float2(suX, suY));
+                // v1.28 真机证伪: 原版那条 (u+v)-5*Vz / 2v-5*Vx 的"重复 5 次"是把一张**独立小图标**平铺,
+                //   而我们这边的贴图是 1024 图集里的亚矩形(手推车只占 883x517), 照搬位移 + clamp 会把图标
+                //   拉伸/糊成中央一大团灰斑(用户截图的"灰实心剪影")。这里改为 sprite 亚矩形内**一次**采样。
+                float2 packUv = float2((uv.x - 0.5) * 1.75 + 0.5, (uv.y - 0.4) * 1.75 + 0.4);
+                float  inRect = step(0.0, packUv.x) * step(packUv.x, 1.0) * step(0.0, packUv.y) * step(packUv.y, 1.0);
+                float4 rain = BoosterIcon(clamp(packUv, 0.0, 1.0));
 
                 // 圆点
                 // 08_PS L205/L206: 中心 = (0.5, 0.55), 偏移 -0.05  (注意: 底层 BoosterShader 是 (0.4,-0.1))
@@ -65,7 +66,13 @@ float4 BoosterIcon(float2 rc)
                 // 我们之前把底层 shader 的 _m6→_m11(_IconColor=白) 那一段也搬进来, 于是整面被涂成白灰,
                 // 只剩插画的深色描边 → 真机上就是「灰面板+深色剪影」。Booster2.mat 实测 _Color2=(0,0,0)。
                 float3 glow = lerp(_Color.rgb, _Color2.rgb, circle);          // _222/_291
-                float3 albedo = glow + rain.rgb * 0.5;                        // _291~_296
+                // v1.28: 原版封面 = 深藏青底 + 中央浅灰方块(面板) + 方块内黑色手绘线稿。
+                //   之前直接用 rain.rgb(恒灰 167)×0.5 叠上去, 既没有面板方块、线稿也被拉成灰斑。
+                //   改成: 面板底色 + 用线稿 alpha 当墨线遮罩。
+                float3 panel = float3(0.902, 0.878, 0.824);
+                float3 ink   = float3(0.086, 0.086, 0.110);
+                float3 cover = lerp(panel, ink, saturate(rain.a * _HasIcon));
+                float3 albedo = lerp(glow, cover, inRect * _HasIcon);
 
                 float frame = saturate((ux - 0.11677685) / aaU) * saturate((0.88322314 - ux) / aaU)
                             * saturate((uy - 0.03)       / aaV) * saturate((0.97 - uy)        / aaV);

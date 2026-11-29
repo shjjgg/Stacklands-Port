@@ -89,7 +89,9 @@ namespace StacklandsPort
                         .Append(" scale=").Append(c.transform.lossyScale.ToString("F3"))
                         .Append(" child=").Append(c.Child != null ? "yes" : "no")
                         .Append(" rot=").Append(c.transform.eulerAngles.ToString("F1"))
-                        .Append(" upY=").Append(c.transform.up.y.ToString("F3"));
+                        .Append(" upY=").Append(c.transform.up.y.ToString("F3"))
+                        .Append(" act=").Append(c.gameObject.activeInHierarchy)
+                        .Append(" layer=").Append(c.gameObject.layer);
                     if (c.CardNameText != null)
                         line.Append(" nameY=").Append(c.CardNameText.transform.position.y.ToString("F3"))
                             .Append(" nameEn=").Append(c.CardNameText.enabled);
@@ -109,7 +111,13 @@ namespace StacklandsPort
                             .Append(" y=").Append(mr.bounds.center.y.ToString("F3"))
                             .Append(" size=").Append(mr.bounds.size.ToString("F3"))
                             .Append(" q=").Append(mr.material != null ? mr.material.renderQueue : -1)
-                            .Append(" shadow=").Append(mr.shadowCastingMode);
+                            .Append(" shadow=").Append(mr.shadowCastingMode)
+                            // v1.28: 关键判据 —— isVisible 是 Unity 渲染后按视锥+图层算出来的真实可见性,
+                            //   true 却看不到 ⇒ 像素被丢弃(剔除/深度/shader); false ⇒ 被视锥或 cullingMask 剔掉。
+                            .Append(" vis=").Append(mr.isVisible)
+                            .Append(" layer=").Append(mr.gameObject.layer)
+                            .Append(" sLayer=").Append(mr.sortingLayerName)
+                            .Append(" mdisc=").Append(mr.material != null && mr.material.shader != null && mr.material.shader.isSupported ? "ok" : "bad");
                         for (int m = 0; m < mats.Length; m++)
                             sb2.Append(" | ").Append(m).Append("=")
                                 .Append(mats[m] != null && mats[m].shader != null ? mats[m].shader.name : "null");
@@ -127,9 +135,35 @@ namespace StacklandsPort
                         }
                         PortLog.Write(sb2.ToString());
                     }
+                    if (d > 0) StartCoroutine(Flash(c));
                     c = c.Child;
                 }
             }
+        }
+
+        // v1.28 A/B: 把下层卡卡面材质槽的 _Color 临时涂成洋红 1.5 秒。
+        //   用户看得见洋红条 ⇒ 几何/材质/shader 都在出像素, 问题只在颜色/光照;
+        //   看不到洋红 ⇒ 那块几何根本没被提交(剔除/深度/背面), 继续查 vis 字段。
+        IEnumerator Flash(GameCard c)
+        {
+            var mr = c.CardRenderer;
+            if (mr == null) yield break;
+            var mats = mr.sharedMaterials;
+            int idx = -1;
+            for (int m = 0; m < mats.Length; m++)
+                if (mats[m] != null && mats[m].shader != null && mats[m].shader.name.Contains("CardShaderTest")) idx = m;
+            if (idx < 0) yield break;
+            var oldBlock = new MaterialPropertyBlock();
+            mr.GetPropertyBlock(oldBlock, idx);
+            var pb2 = new MaterialPropertyBlock();
+            pb2.SetColor("_Color", new Color(1f, 0f, 1f, 1f));
+            pb2.SetColor("_Color2", new Color(1f, 0f, 1f, 1f));
+            pb2.SetColor("_BorderColor", new Color(1f, 0f, 1f, 1f));
+            mr.SetPropertyBlock(pb2, idx);
+            PortLog.Write(Tag + "洋红测试 下层卡=" + (c.CardData != null ? c.CardData.Name : c.name) + " 涂色 1.5s");
+            yield return new WaitForSecondsRealtime(1.5f);
+            mr.SetPropertyBlock(oldBlock, idx);
+            PortLog.Write(Tag + "洋红测试 已还原");
         }
     }
 }
