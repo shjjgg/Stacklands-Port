@@ -32,6 +32,7 @@ namespace StacklandsPort
             readonly MaterialPropertyBlock _pb = new MaterialPropertyBlock();
             int _applied;
             float _lastLog;
+            bool _geoLogged;
             readonly HashSet<int> _skipped = new HashSet<int>();
 
             // 每个卡包实例只记一次跳过原因, 免得日志刷屏
@@ -48,6 +49,39 @@ namespace StacklandsPort
                     yield return new WaitForSecondsRealtime(0.4f);
                     try { Apply(); } catch (System.Exception e) { PortLog.Write(Tag + "失败 " + e.GetType().Name + " " + e.Message); }
                 }
+            }
+
+            // v1.16: 卡包上有一道巨大的黄绿色刷痕, 同时罩住卡包和右下角两个按钮 —— 说明可能不是卡面材质里算出来的,
+            //   而是卡包 prefab 下另有 renderer(高光片/贴图 quad)被放大。这里把它下面所有 renderer 一次性打全,
+            //   下一次日志就能判定是"多了一个 mesh"还是"某个材质用了彩虹贴图"。
+            void LogGeo(Boosterpack bp)
+            {
+                try
+                {
+                    var rds = bp.GetComponentsInChildren<Renderer>(true);
+                    PortLog.Write(Tag + "GEO " + bp.name + " 子renderer=" + rds.Length);
+                    foreach (var r in rds)
+                    {
+                        var b = r.bounds;
+                        string mats = "";
+                        foreach (var mm in r.sharedMaterials)
+                            mats += (mm == null ? "(null)" : mm.name + "/" + (mm.shader == null ? "?" : mm.shader.name)) + " ";
+                        PortLog.Write(Tag + "  geo " + r.GetType().Name + " '" + r.name + "' mats=" + mats
+                            + " size=" + b.size.x.ToString("F3") + "," + b.size.y.ToString("F3") + "," + b.size.z.ToString("F3")
+                            + " center=" + b.center.x.ToString("F2") + "," + b.center.y.ToString("F2") + "," + b.center.z.ToString("F2"));
+                        foreach (var mm in r.sharedMaterials)
+                        {
+                            if (mm == null) continue;
+                            var mt = mm.HasProperty("_MainTex") ? mm.GetTexture("_MainTex") : null;
+                            var it = mm.HasProperty("_IconTex") ? mm.GetTexture("_IconTex") : null;
+                            var rt = mm.HasProperty("_RainbowTex") ? mm.GetTexture("_RainbowTex") : null;
+                            PortLog.Write(Tag + "    tex _MainTex=" + (mt ? mt.name : "-") + " _IconTex=" + (it ? it.name : "-")
+                                + " _RainbowTex=" + (rt ? rt.name : "-")
+                                + " _Foil=" + (mm.HasProperty("_Foil") ? mm.GetFloat("_Foil").ToString("F3") : "-"));
+                        }
+                    }
+                }
+                catch (System.Exception e) { PortLog.Write(Tag + "GEO 异常 " + e.Message); }
             }
 
             void Apply()
@@ -112,6 +146,7 @@ namespace StacklandsPort
                     }
                     catch { }
 
+                    if (!_geoLogged) { _geoLogged = true; LogGeo(bp); }
                     var m = bp.PackRenderer;
                     int n = m.sharedMaterials != null ? m.sharedMaterials.Length : 1;
                     for (int i = 0; i < n; i++)
