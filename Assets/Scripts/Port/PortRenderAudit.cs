@@ -34,6 +34,12 @@ namespace StacklandsPort
                 yield return new WaitForSeconds(19f);
                 // v0.38: 开局只跑卡面那 4 行(很轻), 全量 dump 仍按需开关
                 try { DumpCardArt(); } catch (System.Exception e) { PortLog.Write(Tag + "cardart 失败: " + e.Message); }
+                // v1.11: 板面上那几团"纯黑蓬松轮廓"来源不明, 每 10s 存一份板面渲染器快照(只打可疑项 + 全量摘要)
+                for (int i = 0; i < 3; i++)
+                {
+                    Safe("board", DumpBoardBlobs);
+                    yield return new WaitForSeconds(10f);
+                }
                 if (!System.IO.File.Exists(System.IO.Path.Combine(Application.persistentDataPath, "render_audit_full"))) yield break;
                 Section("in-game");
             }
@@ -176,6 +182,55 @@ namespace StacklandsPort
         }
 
         /// <summary>
+        // v1.11: 板面渲染器快照 —— 抓"纯黑一团"的来源
+        //   判定: 渲染器包围盒落在板面范围内, 且满足 (shader 为空 / 主贴图为空 / 材质颜色近黑 / 材质名带 Default|Checker)
+        //   每行给: 名字|活跃|类型|shader|材质名|颜色|主贴图|世界坐标|包围盒尺寸|排序层
+        static void DumpBoardBlobs()
+        {
+            var renderers = UnityEngine.Object.FindObjectsOfType<Renderer>();
+            int hits = 0, total = 0;
+            var names = new System.Text.StringBuilder();
+            foreach (var r in renderers)
+            {
+                if (r == null) continue;
+                var b = r.bounds;
+                if (b.center.x < -12f || b.center.x > 12f || b.center.z < -6f || b.center.z > 12f) continue;
+                total++;
+                var m = r.sharedMaterial;
+                var sh = m != null ? m.shader : null;
+                var texName = "null";
+                Color col = Color.white;
+                bool hasTex = false;
+                string matName = "null";
+                if (m != null)
+                {
+                    matName = m.name;
+                    if (m.HasProperty("_Color")) col = m.GetColor("_Color");
+                    if (m.HasProperty("_MainTex"))
+                    {
+                        var t = m.GetTexture("_MainTex");
+                        hasTex = t != null;
+                        texName = hasTex ? t.name : "null";
+                    }
+                }
+                bool sus = sh == null || !hasTex || (col.r + col.g + col.b) < 0.15f
+                           || matName.Contains("Default") || matName.Contains("Checker");
+                if (names.Length < 900)
+                    names.Append(r.name + "/" + (r.GetType() == typeof(SpriteRenderer) ? "SR" : "MR") + ",");
+                if (!sus) continue;
+                hits++;
+                PortLog.Write(Tag + "board? " + r.name + " act=" + r.gameObject.activeInHierarchy +
+                              " " + (r.GetType() == typeof(SpriteRenderer) ? "SR" : "MR") +
+                              " shader=" + (sh == null ? "null" : sh.name) + " mat=" + matName +
+                              " col=" + col.r.ToString("F2") + "," + col.g.ToString("F2") + "," + col.b.ToString("F2") +
+                              " tex=" + texName +
+                              " pos=" + b.center.x.ToString("F2") + "," + b.center.y.ToString("F2") + "," + b.center.z.ToString("F2") +
+                              " size=" + b.size.x.ToString("F2") + "," + b.size.y.ToString("F2") + "," + b.size.z.ToString("F2") +
+                              " order=" + (r is SpriteRenderer ? ((SpriteRenderer)r).sortingOrder.ToString() : "-"));
+            }
+            PortLog.Write(Tag + "board blobs hits=" + hits + "/" + total + " seen=[" + names + "]");
+        }
+
         /// v0.37: 卡面美术层专查 —— 卡牌字(村民/岩石)是 TMP, 图案是 CardIcon 上的 SpriteRenderer,
         /// 图案倒立只可能来自 sprite 的 rect/pivot/flip 或精灵网格 UV, 与 Shapes 卡框无关。
         /// 这里直接打印 sprite.uv 前 4 个角与渲染器网格的 UV 范围, 一次日志就能定位。
