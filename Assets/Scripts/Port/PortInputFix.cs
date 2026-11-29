@@ -53,6 +53,7 @@ namespace StacklandsPort
                 _kick++;
                 try { FixScroll(false); } catch { }
                 try { FixTouch(false); } catch { }
+                try { Dedupe(); } catch { }
             }
         }
 
@@ -219,6 +220,22 @@ namespace StacklandsPort
                 }
             }
             if (log) PortLog.Write(Tag + "ScrollRect 检查 " + rects.Length + " 个, 高度兜底修正 " + fixedN + " 个");
+        }
+
+        // v1.19: 切场景时新场景自带一个 EventSystem, 与常驻的那个同时 enabled —— Unity 会打
+        // "There can be only one active Event System", 指针事件被两份吞掉(表现为"点一下没反应")。
+        // v1.18 只在启动 0.8s 查过一次, 新场景进来后又重复了; 现在跟着 3 秒补扫一起查。
+        static void Dedupe()
+        {
+            var es = EventSystem.current;
+            if (es == null) return;
+            int k = 0;
+            foreach (var e in UnityEngine.Object.FindObjectsOfType<EventSystem>(true))
+            {
+                if (e == null || e == es || !e.enabled) continue;
+                e.enabled = false; k++;
+            }
+            if (k > 0) PortLog.Write(Tag + "补扫禁用重复 EventSystem " + k + " 个");
         }
     }
 }

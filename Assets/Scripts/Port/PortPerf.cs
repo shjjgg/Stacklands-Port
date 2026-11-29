@@ -146,10 +146,18 @@ namespace StacklandsPort
                 try
                 {
                     _dtBefore = AvgDt(_buf.Count - 60, 60);
-                    ScalableBufferManager.ResizeBuffers(0.5f, 0.5f);
-                    _probeEnd = s.t + 4f;
-                    _probeOn = true;
-                    PortLog.Write(Tag + "半分辨率试验开始(之前均值 " + (_dtBefore * 1000f).ToString("0.0") + "ms)");
+                    if (_dtBefore < 0.005f)
+                    {
+                        // v1.19: 老设备上 gpu 时间恒 0, 这里曾用 0ms 当基准, 曾打出 "降 -923774%" 的垃圾结论。
+                        PortLog.Write(Tag + "半分辨率试验跳过: 基准均值 " + (_dtBefore * 1000f).ToString("0.0") + "ms 不可信");
+                    }
+                    else
+                    {
+                        ScalableBufferManager.ResizeBuffers(0.5f, 0.5f);
+                        _probeEnd = s.t + 4f;
+                        _probeOn = true;
+                        PortLog.Write(Tag + "半分辨率试验开始(之前均值 " + (_dtBefore * 1000f).ToString("0.0") + "ms)");
+                    }
                 }
                 catch (Exception e) { PortLog.Write(Tag + "半分辨率试验失败 " + e.Message); }
             }

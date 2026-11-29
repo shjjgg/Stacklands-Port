@@ -98,61 +98,15 @@ namespace StacklandsPort
             /// </summary>
             void ApplySafeArea()
             {
-                try
-                {
-                    if (Screen.width <= 0 || Screen.height <= 0) return;
-                    var sa = Screen.safeArea;
-                    float sx = Screen.width, sy = Screen.height;
-                    var cur = new Vector4(sa.xMin / sx, sa.yMin / sy, sa.xMax / sx, sa.yMax / sy);
-                    bool inset = cur.x > 0.001f || cur.y > 0.001f || cur.z < 0.999f || cur.w < 0.999f;
-
-                    if (!_safeLogged || cur != _lastSafe)
-                    {
-                        _lastSafe = cur;
-                        _safeLogged = true;
-                        PortLog.Write(Tag + "safeArea " + Mathf.RoundToInt(sa.xMin) + "," + Mathf.RoundToInt(sa.yMin)
-                            + " " + Mathf.RoundToInt(sa.width) + "x" + Mathf.RoundToInt(sa.height)
-                            + " / screen " + (int)sx + "x" + (int)sy + (inset ? " -> 已内收" : " -> 满屏, 无需内收"));
-                    }
-                    if (!inset) return;   // 窗口已经是安全区, 画布保持满屏, 避免二次内收
-
-                    int done = 0;
-                    foreach (var canvas in Resources.FindObjectsOfTypeAll<Canvas>())
-                    {
-                        if (canvas == null || canvas.gameObject == null) continue;
-                        if (canvas.renderMode != RenderMode.ScreenSpaceOverlay &&
-                            canvas.renderMode != RenderMode.ScreenSpaceCamera) continue;
-                        if (canvas.name == "PortQuickMenuCanvas") continue;
-                        if (canvas.transform.parent != null) continue;      // 只处理顶级画布
-                        var root = canvas.GetComponent<RectTransform>();
-                        if (root == null) continue;
-                        if (!IsFullScreenRect(root)) continue;
-                        root.anchorMin = new Vector2(cur.x, cur.y);
-                        root.anchorMax = new Vector2(cur.z, cur.w);
-                        root.offsetMin = Vector2.zero;
-                        root.offsetMax = Vector2.zero;
-                        done++;
-                    }
-                    var qm = GameObject.Find("PortQuickMenuCanvas");
-                    if (qm != null)
-                    {
-                        var qr = qm.GetComponent<RectTransform>();
-                        if (qr != null)
-                        {
-                            qr.anchorMin = new Vector2(cur.x, cur.y);
-                            qr.anchorMax = new Vector2(cur.z, cur.w);
-                            qr.offsetMin = Vector2.zero;
-                            qr.offsetMax = Vector2.zero;
-                            done++;
-                        }
-                    }
-                    if (done != _safeCanvases)
-                    {
-                        _safeCanvases = done;
-                        PortLog.Write(Tag + "safeArea 内收画布 " + done + " 个");
-                    }
-                }
-                catch (System.Exception e) { PortLog.Write(Tag + "safeArea 失败 " + e.GetType().Name); }
+                // v1.19: 这里原来的"改 Canvas 根 anchor"对内收无效 —— ScreenSpaceOverlay 画布的
+                // RectTransform 由 Unity 每帧按屏幕重置, 日志里 "内收 1 个 / 0 个" 反复横跳就是证据。
+                // 刘海避让已移交 PortSafeArea(插一层 PortSafeArea 子节点承载内容), 这里只留一行日志。
+                if (_safeLogged) return;
+                _safeLogged = true;
+                var sa = Screen.safeArea;
+                PortLog.Write(Tag + "safeArea " + Mathf.RoundToInt(sa.xMin) + "," + Mathf.RoundToInt(sa.yMin)
+                    + " " + Mathf.RoundToInt(sa.width) + "x" + Mathf.RoundToInt(sa.height)
+                    + " / screen " + Screen.width + "x" + Screen.height + " -> 交由 PortSafeArea 内收");
             }
 
             static bool IsFullScreenRect(RectTransform rt)
