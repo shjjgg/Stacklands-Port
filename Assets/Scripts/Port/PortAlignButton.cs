@@ -145,11 +145,14 @@ namespace StacklandsPort
         // ---------- 建按钮 ----------
         bool TryBuild()
         {
-            var btns = FindObjectsOfType<Button>(true);
+            // v1.20: 原版按钮不是 UnityEngine.UI.Button —— 游戏自己的 CustomButton 继承 Selectable,
+            //   所以 FindObjectsOfType<Button>() 一个都找不到(日志 "未找到设置按钮(几何匹配失败)" 的根因)。
+            var btns = FindObjectsOfType<Selectable>(true);
             float W = Screen.width, H = Screen.height;
-            Button best = null; float bestD = float.MaxValue;
+            Selectable best = null; float bestD = float.MaxValue;
             foreach (var b in btns)
             {
+                if (b is Slider || b is Scrollbar || b is Toggle || b is Dropdown) continue;
                 var rt = b.transform as RectTransform;
                 if (rt == null || !rt.gameObject.activeInHierarchy) continue;
                 var corners = new Vector3[4];
@@ -165,6 +168,12 @@ namespace StacklandsPort
                 if (c.y < H * 0.22f || c.y > H * 0.60f) continue;
                 // 排除自己建的按钮
                 if (b.gameObject.name == "PortAlignButton") continue;
+                // 优先按名字/贴图认齿轮, 命中就不必依赖几何
+                var img0 = b.GetComponent<UnityEngine.UI.Image>();
+                string sp0 = img0 != null && img0.sprite != null ? img0.sprite.name.ToLowerInvariant() : "";
+                string nm0 = b.gameObject.name.ToLowerInvariant();
+                bool named = nm0.Contains("gear") || nm0.Contains("settings") || sp0.Contains("gear") || sp0.Contains("cog");
+                if (named) { best = b; bestD = -1f; break; }
                 float d = Mathf.Abs(W - c.x) + Mathf.Abs(c.y - H * 0.40f);
                 if (d < bestD) { bestD = d; best = b; }
             }

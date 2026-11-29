@@ -82,12 +82,17 @@ namespace StacklandsPort
             // 统一向外扩 12 个布局单位(≈半指宽), 只扩射线命中, 不动渲染
             float pad = 10f;
             int padded = 0;
-            var buttons = UnityEngine.Object.FindObjectsOfType<Button>(true);
+            // v1.20: 原版按钮是 CustomButton(继承 Selectable)不是 UnityEngine.UI.Button,
+            //   只查 Button 等于一个都没扩 —— 这正是"轻点经常没反应"的另一半原因。
+            var buttons = UnityEngine.Object.FindObjectsOfType<Selectable>(true);
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
                 if (b == null) continue;
+                if (b is Slider || b is Scrollbar || b is Toggle || b is Dropdown) continue;
                 if (PadGraphic(b.targetGraphic, pad)) padded++;
+                var gi = b.GetComponent<Graphic>();
+                if (gi != null && gi != b.targetGraphic && PadGraphic(gi, pad)) padded++;
             }
 
             var sliders = UnityEngine.Object.FindObjectsOfType<Slider>(true);

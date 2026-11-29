@@ -46,11 +46,13 @@ public class PortGearFix : MonoBehaviour
 
     bool TryPatch(Sprite sp)
     {
-        var btns = FindObjectsOfType<Button>(true);
+        // v1.20: 原版按钮是游戏自己的 CustomButton(继承 Selectable), FindObjectsOfType<Button>() 根本找不到。
+        var btns = FindObjectsOfType<Selectable>(true);
         float W = Screen.width, H = Screen.height;
-        Button best = null; float bestD = float.MaxValue; Rect bestRect = new Rect();
+        Selectable best = null; float bestD = float.MaxValue; Rect bestRect = new Rect();
         foreach (var b in btns)
         {
+            if (b is Slider || b is Scrollbar || b is Toggle) continue;
             var rt = b.transform as RectTransform;
             if (rt == null || !rt.gameObject.activeInHierarchy) continue;
             var corners = new Vector3[4];
