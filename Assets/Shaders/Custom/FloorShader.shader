@@ -130,7 +130,11 @@ Shader "Custom/FloorShader"
                 float  wx = pw.x;                          // L174: _208 ≈ worldX
                 float  seamT = halfExt.y - 0.9;            // L193: _123 - 0.9
                 float  m259 = inStone * step(seamT, wz);    // L197
-                albedo = lerp(albedo, _EdgeColor.rgb, m259);           // L201~L203 (_m12)
+                // v1.10: _m12 不是 _EdgeColor —— 拿原版截图反查出来了。
+                //   原版 MainBoard 预制体上方那一条(卡包行所在条带)像素 = (155,205,152),
+                //   而材质里 _StoneColor=(154,205,152) 正好对上; _EdgeColor 是 (7,6,2) 纯黑。
+                //   之前把 _m12 绑成 _EdgeColor, 于是整条 0.9 单位高的顶带被涂黑 —— 就是截图里那条黑带。
+                albedo = lerp(albedo, _StoneColor.rgb, m259);          // L201~L203 (_m12)
                 float  aaX  = max(abs(ddx(wx)) + abs(ddy(wx)), 1e-5);  // L204/L275
                 float  b1   = saturate((wz - (seamT - 0.01)) / aaX);   // L205/L278 (0.91 带)
                 float  b2   = saturate((wz - (seamT + 0.01)) / aaX);   // L206/L279 (0.89 带)
