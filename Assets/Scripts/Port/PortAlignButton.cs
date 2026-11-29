@@ -20,7 +20,6 @@ namespace StacklandsPort
         const string Tag = "[PortAlign] ";
 
         static PortAlignButton _inst;
-        RectTransform _gear;
         Button _btn;
         Sprite _icon;
         bool _built;
@@ -69,28 +68,6 @@ namespace StacklandsPort
                 return best;
             }
             catch { return null; }
-        }
-
-        IEnumerator LogPairRects(RectTransform mine, RectTransform other)
-        {
-            yield return new WaitForSecondsRealtime(1.0f);
-            try
-            {
-                string a = RectStr(mine), b = other != null ? RectStr(other) : "(无设置按钮)";
-                PortLog.Write(Tag + "屏幕矩形 对齐键=" + a + " 设置=" + b);
-            }
-            catch (Exception e) { PortLog.Write(Tag + "矩形日志异常 " + e.Message); }
-        }
-
-        static string RectStr(RectTransform rt)
-        {
-            if (rt == null) return "(null)";
-            var cs = new Vector3[4];
-            rt.GetWorldCorners(cs);
-            var p0 = RectTransformUtility.WorldToScreenPoint(null, cs[0]);
-            var p2 = RectTransformUtility.WorldToScreenPoint(null, cs[2]);
-            return string.Format("x{0:F0}..{1:F0} y{2:F0}..{3:F0} ({4:F0}x{5:F0})",
-                p0.x, p2.x, p0.y, p2.y, Mathf.Abs(p2.x - p0.x), Mathf.Abs(p2.y - p0.y));
         }
 
         // v0.80: 键盘 E 也能触发对齐(旧版 Input 在本作里不可用, 走新版 InputSystem)
@@ -143,62 +120,35 @@ namespace StacklandsPort
         }
 
         // ---------- 建按钮 ----------
+        // v1.23 定案: 不再去"找"原版设置齿轮 —— v1.22 真机日志证明这条路是错的:
+        //   [Gear] 命中 NotificationElement(Clone) rect=253x119 @(2219,368) 隐藏图形=2
+        //   也就是几何匹配抓到了一条通知弹窗, 把它的图形关掉、又盖了张齿轮, 用户看到
+        //   "玩着玩着出现一个矩形设置按钮, 齿轮很大, 然后就没了"。而 v1.16 起自建设置键已删,
+        //   场景里本来就没有齿轮可找(这也是 v1.18 "未找到设置按钮(几何匹配失败)" 的真因)。
+        // 现在: 建一个自己的 HUD 画布(Overlay, sortingOrder 拉高), 固定贴右缘、竖向 45% 处,
+        //   150x110 纸块 + 撕纸框 + 内缩图标, 不碰任何原版 UI, 不会闪、不会被别人关掉。
         bool TryBuild()
         {
-            // v1.20: 原版按钮不是 UnityEngine.UI.Button —— 游戏自己的 CustomButton 继承 Selectable,
-            //   所以 FindObjectsOfType<Button>() 一个都找不到(日志 "未找到设置按钮(几何匹配失败)" 的根因)。
-            var btns = FindObjectsOfType<Selectable>(true);
-            float W = Screen.width, H = Screen.height;
-            Selectable best = null; float bestD = float.MaxValue;
-            foreach (var b in btns)
-            {
-                if (b is Slider || b is Scrollbar || b is Toggle || b is Dropdown) continue;
-                var rt = b.transform as RectTransform;
-                if (rt == null || !rt.gameObject.activeInHierarchy) continue;
-                var corners = new Vector3[4];
-                rt.GetWorldCorners(corners);
-                var p0 = RectTransformUtility.WorldToScreenPoint(null, corners[0]);
-                var p2 = RectTransformUtility.WorldToScreenPoint(null, corners[2]);
-                var c = RectTransformUtility.WorldToScreenPoint(null, rt.position);
-                float w = Mathf.Abs(p2.x - p0.x), h = Mathf.Abs(p2.y - p0.y);
-                if (w < 60 || w > 400 || h < 40 || h > 300) continue;
-                float aspect = w / Mathf.Max(h, 1f);
-                if (aspect < 0.9f || aspect > 2.4f) continue;
-                if (c.x < W * 0.88f) continue;
-                if (c.y < H * 0.22f || c.y > H * 0.60f) continue;
-                // 排除自己建的按钮
-                if (b.gameObject.name == "PortAlignButton") continue;
-                // 优先按名字/贴图认齿轮, 命中就不必依赖几何
-                var img0 = b.GetComponent<UnityEngine.UI.Image>();
-                string sp0 = img0 != null && img0.sprite != null ? img0.sprite.name.ToLowerInvariant() : "";
-                string nm0 = b.gameObject.name.ToLowerInvariant();
-                bool named = nm0.Contains("gear") || nm0.Contains("settings") || sp0.Contains("gear") || sp0.Contains("cog");
-                if (named) { best = b; bestD = -1f; break; }
-                float d = Mathf.Abs(W - c.x) + Mathf.Abs(c.y - H * 0.40f);
-                if (d < bestD) { bestD = d; best = b; }
-            }
-            if (best == null) return false;
-
-            _gear = best.transform as RectTransform;
-            // v1.16 定案: 桌面上不再有"PortSettingsButton"(v1.17 已删自建设置键), 对齐键直接挂到
-            //   原版齿轮按钮的同一父级、同一 anchor/pivot, 竖直方向排在它正下方 —— 天然同列, 不会错位。
-            var parent = (_gear.parent as RectTransform);
-            if (parent == null) parent = _gear;
+            var canvasGo = new GameObject("PortAlignCanvas");
+            UnityEngine.Object.DontDestroyOnLoad(canvasGo);
+            var canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 32000;
+            canvasGo.AddComponent<CanvasScaler>();
+            canvasGo.AddComponent<GraphicRaycaster>();
 
             var go = new GameObject("PortAlignButton");
-            go.transform.SetParent(parent, false);
+            go.transform.SetParent(canvasGo.transform, false);
             var nrt = go.AddComponent<RectTransform>();
-            nrt.anchorMin = _gear.anchorMin; nrt.anchorMax = _gear.anchorMax;
-            nrt.pivot = new Vector2(0.5f, 0.5f);
-            nrt.sizeDelta = new Vector2(150f, 110f);      // 与设置键同尺寸, 但这里按固定纸块走
-            float gearH = Mathf.Abs(_gear.rect.height);
-            nrt.anchoredPosition = _gear.anchoredPosition
-                                 - new Vector2(0f, gearH * 0.5f + nrt.sizeDelta.y * 0.5f + 16f);
+            nrt.anchorMin = new Vector2(1f, 0.5f);
+            nrt.anchorMax = new Vector2(1f, 0.5f);
+            nrt.pivot = new Vector2(1f, 0.5f);
+            nrt.sizeDelta = new Vector2(150f, 110f);
+            nrt.anchoredPosition = new Vector2(-24f, 0f);
             nrt.localScale = Vector3.one;
             nrt.localRotation = Quaternion.identity;
 
             var bg = go.AddComponent<Image>();
-            // 纸白底: 优先找游戏自带的撕纸框 sprite(sketchy/paper/box), 拿不到就涂实测纸色
             var paper = FindPaperSprite();
             if (paper != null)
             {
@@ -209,7 +159,6 @@ namespace StacklandsPort
             bg.color = new Color(254f / 255f, 249f / 255f, 228f / 255f, 1f);
             bg.raycastTarget = true;
 
-            // v1.16: 图标必须被纸框裁掉, 之前白色方块超出按钮边界就是这个原因
             go.AddComponent<RectMask2D>();
 
             _btn = go.AddComponent<Button>();
@@ -221,16 +170,13 @@ namespace StacklandsPort
             icon.transform.SetParent(go.transform, false);
             var irt = icon.AddComponent<RectTransform>();
             irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one;
-            irt.offsetMin = new Vector2(10f, 10f);        // 内缩, 让纸框完整露出来
+            irt.offsetMin = new Vector2(10f, 10f);
             irt.offsetMax = new Vector2(-10f, -10f);
             var img = icon.AddComponent<Image>();
             img.sprite = _icon; img.color = Color.white; img.preserveAspect = true; img.raycastTarget = false;
 
-            PortLog.Write(Tag + "已建 对齐键: 齿轮=" + _gear.name
-                + " 齿轮锚点=" + _gear.anchoredPosition + " 本键锚点=" + nrt.anchoredPosition
-                + " 纸sprite=" + (paper != null ? paper.name : "纯色")
-                + " 尺寸=" + nrt.sizeDelta.x + "x" + nrt.sizeDelta.y);
-            StartCoroutine(LogPairRects(nrt, _gear));
+            PortLog.Write(Tag + "已建 对齐键(HUD 固定位): 右缘内缩 24, 屏幕 45% 处 尺寸=150x110 纸sprite="
+                          + (paper != null ? paper.name : "纯色"));
             return true;
         }
 

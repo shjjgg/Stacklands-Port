@@ -61,35 +61,36 @@ namespace StacklandsPort
                 var c = root;
                 for (int d = 0; d < 4 && c != null; d++)
                 {
-                    var mr = c.GetComponentInChildren<MeshRenderer>();
                     var line = new System.Text.StringBuilder();
                     line.Append(Tag).Append("  [").Append(d).Append("] ")
                         .Append(c.CardData != null ? c.CardData.Name : c.name)
                         .Append(" pos=").Append(c.transform.position.ToString("F3"))
                         .Append(" scale=").Append(c.transform.lossyScale.ToString("F3"))
                         .Append(" child=").Append(c.Child != null ? "yes" : "no");
-                    if (mr != null)
-                    {
-                        line.Append(" MR=").Append(mr.name)
-                            .Append(" en=").Append(mr.enabled)
-                            .Append(" bounds=").Append(mr.bounds.size.ToString("F3"))
-                            .Append(" center=").Append(mr.bounds.center.ToString("F3"))
-                            .Append(" sortOrder=").Append(mr.sortingOrder);
-                        var mats = mr.sharedMaterials;
-                        for (int m = 0; m < mats.Length; m++)
-                        {
-                            var mat = mats[m];
-                            line.Append(" | ").Append(m).Append("=")
-                                .Append(mat != null && mat.shader != null ? mat.shader.name : "null");
-                            if (mat != null) line.Append(" q=").Append(mat.renderQueue);
-                        }
-                    }
-                    else line.Append(" MR=null");
                     if (c.CardNameText != null)
-                        line.Append(" namePos=").Append(c.CardNameText.transform.position.ToString("F3"))
-                            .Append(" nameLocal=").Append(c.CardNameText.transform.localPosition.ToString("F3"))
+                        line.Append(" nameY=").Append(c.CardNameText.transform.position.y.ToString("F3"))
                             .Append(" nameEn=").Append(c.CardNameText.enabled);
                     PortLog.Write(line.ToString());
+
+                    // 每张卡下面到底挂了几个 renderer(卡面/卡背/阴影/高亮), 逐个打印 —— 这是判断
+                    // "下层纸面没画" vs "画了但被某个半透明面盖住"的关键证据。
+                    var rs = c.GetComponentsInChildren<MeshRenderer>(true);
+                    for (int r = 0; r < rs.Length; r++)
+                    {
+                        var mr = rs[r];
+                        if (mr == null) continue;
+                        var mats = mr.sharedMaterials;
+                        var sb2 = new System.Text.StringBuilder();
+                        sb2.Append(Tag).Append("    R").Append(r).Append(" ").Append(mr.name)
+                            .Append(" en=").Append(mr.enabled)
+                            .Append(" y=").Append(mr.bounds.center.y.ToString("F3"))
+                            .Append(" size=").Append(mr.bounds.size.ToString("F3"))
+                            .Append(" q=").Append(mr.material != null ? mr.material.renderQueue : -1);
+                        for (int m = 0; m < mats.Length; m++)
+                            sb2.Append(" | ").Append(m).Append("=")
+                                .Append(mats[m] != null && mats[m].shader != null ? mats[m].shader.name : "null");
+                        PortLog.Write(sb2.ToString());
+                    }
                     c = c.Child;
                 }
             }

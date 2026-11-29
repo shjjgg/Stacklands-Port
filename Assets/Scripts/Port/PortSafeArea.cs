@@ -31,7 +31,16 @@ namespace StacklandsPort
 
         internal sealed class Runner : MonoBehaviour
         {
-            IEnumerator Start()
+            void Start()
+            {
+                // v1.23: 暂停内收。v1.22 真机反馈 —— 画布内容被搬进安全区后, 左侧留出 108px 空白条,
+                // 直接露出背后的 3D 场景(用户: "刘海屏那边怎么出现 Unity 场景了")。宁可压一点挖孔,
+                // 也不能露场景, 所以退回满屏布局, 内收逻辑整段停用(Apply 代码保留, 以后做逐元素避让再接)。
+                PortLog.Write(Tag + "安全区内收已停用(退回满屏布局, v1.23)");
+            }
+
+#if false
+            IEnumerator OldLoop_Disabled()
             {
                 yield return null;
                 int tick = 0;
@@ -39,10 +48,10 @@ namespace StacklandsPort
                 {
                     try { Apply(); } catch (System.Exception e) { PortLog.Write(Tag + "失败 " + e.GetType().Name + " " + e.Message); }
                     tick++;
-                    // 前 90 秒每秒补一遍(UI 是运行时建的), 之后每 3 秒一遍
                     yield return new WaitForSecondsRealtime(tick < 90 ? 1f : 3f);
                 }
             }
+#endif
 
             static void Apply()
             {

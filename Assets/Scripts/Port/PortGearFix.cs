@@ -27,6 +27,12 @@ public class PortGearFix : MonoBehaviour
 
     IEnumerator Start()
     {
+        // v1.23: 整段停用。真机上它按几何匹配抓到了 NotificationElement(Clone)(一条通知弹窗),
+        //   关掉该弹窗的两个图形再盖一张齿轮 —— 用户看到的就是"突然出现一个很大的齿轮矩形按钮, 然后又没了"。
+        //   场景里本来没有原版设置齿轮(v1.16 自建设置键已删), 没有可修的目标, 直接不再动手。
+        PortLog.Write("[Gear] 已停用(v1.23: 之前误伤通知弹窗)");
+        yield break;
+#pragma warning disable 0162
         var tex = Resources.Load<Texture2D>("PortGearIcon");
         if (tex == null)
         {
@@ -42,6 +48,7 @@ public class PortGearFix : MonoBehaviour
             catch (System.Exception e) { PortLog.Write("[Gear] 异常 " + e.GetType().Name + " " + e.Message); }
         }
         if (!_done) PortLog.Write("[Gear] 未找到目标按钮(几何匹配失败)");
+#pragma warning restore 0162
     }
 
     bool TryPatch(Sprite sp)
