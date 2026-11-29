@@ -56,19 +56,22 @@ namespace StacklandsPort
                 // 在运行期拿不到我们看到的那个卡包(它只装在 WorldManager 的存活列表里, 有些实例的
                 // PackData/PackRenderer 在 Awake 前是空的)。改为先用游戏自己的权威列表 AllBoosters,
                 // 再退回 Resources 全量扫描; 并逐实例记一次跳过原因, 下次日志直接能定位。
+                // v1.10: 买到的卡包封面上一片花纹、看不到包图标 —— 根因是 _HasIcon 只有这里会置 1,
+                //   而 AllBoosters 在真机日志里长期是 0 条(旧扫描拿不到场上实例), 于是 _HasIcon 保持材质默认 0,
+                //   shader 里 `rain.rgb * 0.5` 这一项被整项乘 0, 封面就只剩 _MainTex(Default-Checker-Gray) 的斜纹。
+                //   改为直接扫场景里所有 Boosterpack(含未激活), AllBoosters 仅作补充。
                 var packs = new List<Boosterpack>();
                 try
                 {
-                    var wm = WorldManager.instance;
-                    if (wm != null && wm.AllBoosters != null)
-                        foreach (var b in wm.AllBoosters) if (b != null) packs.Add(b);
+                    foreach (var b in UnityEngine.Object.FindObjectsOfType<Boosterpack>(true))
+                        if (b != null) packs.Add(b);
                 }
                 catch { }
                 try
                 {
-                    var all = Resources.FindObjectsOfTypeAll<Boosterpack>();
-                    if (all != null)
-                        foreach (var b in all) if (b != null && !packs.Contains(b)) packs.Add(b);
+                    var wm = WorldManager.instance;
+                    if (wm != null && wm.AllBoosters != null)
+                        foreach (var b in wm.AllBoosters) if (b != null && !packs.Contains(b)) packs.Add(b);
                 }
                 catch { }
                 if (packs.Count == 0) return;
