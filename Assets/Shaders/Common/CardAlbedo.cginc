@@ -41,8 +41,12 @@ float3 CardAlbedo(float2 uv, float3 worldPos)
                 float4 s0 = tex2D(_IconTex, artUv);
                 float4 s1 = tex2D(_SecondaryTex, clampUv);
 
-                // _276/_280: 两张图 alpha 落在区域内的权重
-                float w0 = s0.a * inXY;
+                // _276/_280: 两张图的覆盖权重。
+                // v1.14: 原版 t0 是白底不透明稿, 它的 a 恒为 1, 所以 _276 = _272*1 = inXY;
+                //   直接把 a 拿来乘是**照抄了原版的写法却换了输入约定**: 我们的 PNG 透明区 a=0,
+                //   于是整个插画区都不铺纸色(paper), 底色直接落到 topC(光环/纯白) —— 真机上表现为
+                //   卡面大面积发白。覆盖度应按 inXY(矩形内即覆盖), 透明只影响墨色深浅(tone0)。
+                float w0 = inXY;
                 float w1 = s1.a * inXY;
 
                 // _313/_316: 时间闪烁门(1% 占空比)

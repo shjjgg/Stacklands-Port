@@ -152,6 +152,10 @@ class Parser:
 
 # ---------------------------------------------------------------- 数值求值
 
+def _idx(c):
+    return "xyzw".index(c) if c in "xyzw" else "rgba".index(c)
+
+
 class Eval:
     def __init__(self, env, aa=1.0 / 256.0):
         self.env = env
@@ -244,9 +248,9 @@ class Eval:
             return self.call(node[1], [self.ev(x) for x in node[2]])
         if kind == "swz":
             v = self.ev(node[1])
-            idx = "xyzw".index(node[2][0])
+            idx = _idx(node[2][0])
             if isinstance(v, tuple):
-                return tuple(v["xyzw".index(c)] for c in node[2]) if len(node[2]) > 1 else v[idx]
+                return tuple(v[_idx(c)] for c in node[2]) if len(node[2]) > 1 else v[idx]
             return v
         if kind == "un":
             v = self.ev(node[2])
@@ -278,6 +282,41 @@ class Eval:
         raise ValueError("未知节点: " + kind)
 
 
+
+# ---------------------------------------------------------------- 贴图采样打桩
+# 把 texture(sampler2D(t0,s2), uv) / tex2D(_IconTex, uv) 整体换成一个环境变量 tex_<贴图名>，
+# 这样"同一份采样值"可以同时喂给原版与端口，隔离算式本身与输入约定的差异。
+def neutralize_tex(src):
+    out = ""
+    i = 0
+    while True:
+        cands = [(src.find("texture(sampler2D(", i), "glsl"), (src.find("tex2D(", i), "hlsl")]
+        cands = [c for c in cands if c[0] >= 0]
+        if not cands:
+            return out + src[i:]
+        pos, kind = min(cands)
+        out += src[i:pos]
+        # 找配对的右括号
+        j = src.find("(", pos)
+        depth, k = 0, j
+        while k < len(src):
+            if src[k] == "(":
+                depth += 1
+            elif src[k] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            k += 1
+        inner = src[j + 1:k]
+        if kind == "glsl":
+            m = re.match(r"\s*sampler2D\(\s*([A-Za-z_0-9]+)", inner)
+            name = m.group(1) if m else "t?"
+        else:
+            name = re.split(r"[,\s]+", inner.strip())[0]
+        out += "tex_" + name
+        i = k + 1
+
+
 # ---------------------------------------------------------------- 文件解析
 
 GLSL_ASSIGN = re.compile(r"^\s*(?:precise\s+)?(float|vec2|vec3|vec4|bool|int|uint)\s+(_\w+)\s*=\s*(.+);\s*$")
@@ -290,7 +329,7 @@ def load_glsl(path):
     for line in open(path, encoding="utf-8", errors="ignore"):
         m = GLSL_ASSIGN.match(line)
         if m:
-            out[m.group(2).strip()] = m.group(3).strip()
+            out[m.group(2).strip()] = neutralize_tex(m.group(3).strip())
     return out
 
 
@@ -314,7 +353,7 @@ def load_port(path):
             if m and m.group(2).strip():
                 name, rhs = m.group(1), m.group(2).strip()
                 if name not in out:
-                    out[name] = rhs
+                    out[name] = neutralize_tex(rhs)
             buf = ""
     return out
 
@@ -335,7 +374,7 @@ def resolve(name, table, env, cache, evaluator):
         base, _, swz = name.rpartition(".")
         v = resolve(base, table, env, cache, evaluator)
         if isinstance(v, tuple):
-            return v["xyzw".index(swz[0])] if len(swz) == 1 else tuple(v["xyzw".index(c)] for c in swz)
+            return v[_idx(swz[0])] if len(swz) == 1 else tuple(v[_idx(c)] for c in swz)
         return v
     if name in table:
         rhs = table[name]
@@ -388,12 +427,27 @@ def eval_node(node, table, env, cache, evaluator):
 
 
 def _bin(op, x, y):
-    fx = x[0] if isinstance(x, tuple) else x
-    fy = y[0] if isinstance(y, tuple) else y
+    if isinstance(x, tuple) != isinstance(y, tuple):
+        t, sc = (x, y) if isinstance(x, tuple) else (y, x)
+        if op == "+":
+            return tuple(v + sc for v in t)
+        if op == "-":
+            return tuple(v - sc for v in t) if isinstance(x, tuple) else tuple(sc - v for v in t)
+        if op == "*":
+            return tuple(v * sc for v in t)
+        if op == "/":
+            return tuple(v / sc for v in t) if isinstance(x, tuple) else tuple(sc / v for v in t)
+    if isinstance(x, tuple) and isinstance(y, tuple):
+        if op in ("+", "-", "*"):
+            fn = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b}[op]
+            return tuple(fn(a, b) for a, b in zip(x, y))
+        return tuple(xi[0] if False else (xi / yi if yi else 0.0) for xi, yi in zip(x, y)) if op == "/" else _bin(op, x[0], y[0])
+    fx, fy = x, y
     if op == "+": return fx + fy
     if op == "-": return fx - fy
     if op == "*": return fx * fy
     if op == "/": return fx / fy if fy != 0 else 0.0
+    if op == "%": return fx % fy if fy != 0 else 0.0
     if op == "<": return 1.0 if fx < fy else 0.0
     if op == "<=": return 1.0 if fx <= fy else 0.0
     if op == ">": return 1.0 if fx > fy else 0.0
@@ -515,8 +569,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--selfcheck", action="store_true", help="用修复前的 ringP 验证工具能报错")
     ap.add_argument("--const", action="store_true", help="同时做常量多重集审计")
+    ap.add_argument("--tex", action="store_true", help="第 2 层：贴图输入约定对比")
     ap.add_argument("--verbose", action="store_true")
     a = ap.parse_args()
+
+    if a.tex:
+        return tex_main(a.verbose)
 
     fail = 0
     for c in CASES:
@@ -545,5 +603,122 @@ def main():
     return 1 if fail else 0
 
 
+
+# ---------------------------------------------------------------- 第 2 层：贴图输入约定
+# 同一份算式，分别喂"原版纹理约定"和"我们导出的 PNG 约定"，输出差多少。
+TEX_GBASE = {
+    "_208": None, "_215": None,
+    "_224": 1.0 / 256.0, "_225": 1.0 / 256.0,
+    "_316": 0.0, "_321": 0.0,
+    "cb0._m6": (0.7736, 0.643, 0.1861),    # _Color (CardFront)
+    "cb0._m13": (1.0, 1.0, 1.0),           # _IconColor
+    "cb0._m8": (1.0, 1.0, 1.0),            # _Color2
+    "cb0._m18": (1.0, 1.0, 1.0),
+    "cb0._m19": (0.0, 0.0),                # (hsi, isChest)
+}
+TEX_PBASE = {
+    "_Color": (0.7736, 0.643, 0.1861),
+    "_IconColor": (1.0, 1.0, 1.0),
+    "_Color2": (1.0, 1.0, 1.0),
+    "_BorderColor": (0.0, 0.0, 0.0),
+    "_HasSecondaryIcon": 0.0, "_IsChest": 0.0,
+    "_Foil": -1.17, "_Damaged": 0.0,
+    "_ShineStrength": 1.0, "_SparkleIntensity": 0.0,
+}
+
+
+def quad(r, a):
+    return (r, 0.0, 0.0, a)      # (x,y,z) 与 r 无关，只关心 .x=r、.w=a
+
+
+def tex_env(u, v, s0, s1, side):
+    if side == "glsl":
+        e = dict(TEX_GBASE)
+        e.update({"TEXCOORD": (u, v), "TEXCOORD.x": u, "TEXCOORD.y": v,
+                  "_208": u, "_215": v, "tex_t0": s0, "tex_t1": s1,
+                  "cb0._m19": (0.0, 0.0)})
+        return e
+    e = dict(TEX_PBASE)
+    e.update({"uv": (u, v), "jx": u, "jy": v, "d1": 0.0, "d2": 0.0,
+              "aaU": 1.0 / 128.0, "aaV": 1.0 / 128.0,
+              "tex__IconTex": s0, "tex__SecondaryTex": s1,
+              "_Time": (0.0, 0.0, 0.0), "viewDir": (0.0, 0.0, 1.0)})
+    return e
+
+
+def cmp_val(g, p):
+    if isinstance(g, tuple) or isinstance(p, tuple):
+        gg = g if isinstance(g, tuple) else (g,) * 3
+        pp = p if isinstance(p, tuple) else (p,) * 3
+        return max(abs(a - b) for a, b in zip(gg, pp))
+    return abs(g - p)
+
+
+def build_bg(seed):
+    """造一张"原版约定"的卡图: 白底不透明, 墨色区 r=0.388, 形状用圆盘。"""
+    art = []
+    for i in range(len(GRID)):
+        row = []
+        for j in range(len(GRID)):
+            x, y = i / (len(GRID) - 1), j / (len(GRID) - 1)
+            d = ((x - 0.5) ** 2 + (y - 0.55) ** 2) ** 0.5
+            ink = d < 0.22
+            r = 0.388 if ink else 1.0
+            row.append((r, 1.0))          # (r, a) —— 原版: 始终 a=1
+        art.append(row)
+    return art
+
+
+def run_tex_case(label, pairs, s0_glsl, s0_port, s1_glsl, s1_port, gfile, pfile, verbose=False):
+    gt, pt = load_glsl(gfile), load_port(pfile)
+    ev = Eval({})
+    worst, at = 0.0, None
+    rows = []
+    for gi, u in enumerate(GRID):
+        for gj, v in enumerate(GRID):
+            genv = tex_env(u, v, quad(*s0_glsl[gi][gj]), quad(*s1_glsl[gi][gj]), "glsl")
+            penv = tex_env(u, v, quad(*s0_port[gi][gj]), quad(*s1_port[gi][gj]), "port")
+            for gnode, pvar in pairs:
+                try:
+                    gv = resolve(gnode, gt, genv, {}, ev)
+                    pv = resolve(pvar, pt, penv, {}, ev)
+                except Exception as e:
+                    rows.append((u, v, str(e), 0.0))
+                    return False, "求值失败: " + str(e), rows, worst
+                d = cmp_val(gv, pv)
+                if d > worst:
+                    worst, at = d, (u, v, gnode, pvar, gv, pv)
+                if d > 1e-4:
+                    rows.append((u, v, gnode, pvar, d))
+    ok = worst < 1e-4
+    msg = "maxΔ=%.6f" % worst + ((" @uv=(%.2f,%.2f) %s vs %s 原版=%.4f 端口=%.4f" % at) if at and not ok else "")
+    return ok, msg, rows, worst
+
+
+def tex_main(verbose):
+    gfile = "shader_extract/glsl_hifi/Custom__CardShaderTest__16_PS.glsl"
+    pfile = "Assets/Shaders/Common/CardAlbedo.cginc"
+    pairs = [("_399", "c2.x"), ("_400", "c2.y"), ("_401", "c2.z")]
+
+    art = build_bg(0)                     # 原版约定：白底不透明，墨 r=0.388
+    # "我们的 PNG" 约定：透明底，透明区 rgb≈0.031 / a=0，墨色区 r≈0.388 / a=1
+    our = []
+    for row in art:
+        our.append([(r if r < 0.9 else 0.031, 1.0 if r < 0.9 else 0.0) for (r, a) in row])
+
+    print("第 2 层 · 贴图输入约定")
+    ok1, msg1, _, w1 = run_tex_case("A) 两边都喂原版约定(白底不透明)", pairs, art, art, art, art, gfile, pfile, verbose)
+    print(("PASS " if ok1 else "FAIL ") + "A) 两边都喂原版约定(白底不透明)")
+    print("      " + msg1)
+
+    ok2, msg2, _, w2 = run_tex_case("B) 原版喂约定A / 端口喂我们的透明底 PNG", pairs, art, our, art, art, gfile, pfile, verbose)
+    print(("FAIL " if not ok2 else "PASS ") + "B) 原版喂约定A / 端口喂透明底 PNG（预期分歧，量的是输入约定代价）")
+    print("      " + msg2)
+    print("      → 端口 v1.12 的 tone=lerp(1,r,a) 是为这种输入做的适配；上面的 Δ 就是适配之后仍残留的差。")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
 if __name__ == "__main__":
     sys.exit(main())
