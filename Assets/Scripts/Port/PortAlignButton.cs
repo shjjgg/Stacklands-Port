@@ -71,12 +71,12 @@ namespace StacklandsPort
             catch { return null; }
         }
 
-        IEnumerator LogPairRects(RectTransform mine, RectTransform ref)
+        IEnumerator LogPairRects(RectTransform mine, RectTransform other)
         {
             yield return new WaitForSecondsRealtime(1.0f);
             try
             {
-                string a = RectStr(mine), b = ref != null ? RectStr(ref) : "(无设置按钮)";
+                string a = RectStr(mine), b = other != null ? RectStr(other) : "(无设置按钮)";
                 PortLog.Write(Tag + "屏幕矩形 对齐键=" + a + " 设置=" + b);
             }
             catch (Exception e) { PortLog.Write(Tag + "矩形日志异常 " + e.Message); }
