@@ -127,21 +127,37 @@ namespace StacklandsPort
             if (best == null) return false;
 
             _gear = best.transform as RectTransform;
-            var parent = _gear.parent as RectTransform;
+            // v1.13: 之前挂在齿轮上方 1.5 倍高度处, 与"设置"按钮各自待在不同 Canvas/不同锚点,
+            //   看起来就是两个 y 不齐的浮标。改成优先跟"设置"按钮同画布、同 x、等间距排成一列。
+            var settingsGo = GameObject.Find("PortSettingsButton");
+            var settingsRt = settingsGo != null ? settingsGo.transform as RectTransform : null;
+            var parent = (settingsRt != null ? settingsRt.parent : _gear.parent) as RectTransform;
             if (parent == null) parent = _gear;
 
             var go = new GameObject("PortAlignButton");
             go.transform.SetParent(parent, false);
             var nrt = go.AddComponent<RectTransform>();
-            nrt.anchorMin = _gear.anchorMin; nrt.anchorMax = _gear.anchorMax;
-            nrt.pivot = _gear.pivot;
-            nrt.sizeDelta = _gear.sizeDelta;
-            nrt.anchoredPosition = _gear.anchoredPosition + new Vector2(0f, _gear.rect.height * 1.5f);
+            if (settingsRt != null)
+            {
+                nrt.anchorMin = settingsRt.anchorMin; nrt.anchorMax = settingsRt.anchorMax;
+                nrt.pivot = settingsRt.pivot;
+                nrt.sizeDelta = settingsRt.sizeDelta;
+                nrt.anchoredPosition = settingsRt.anchoredPosition
+                                     - new Vector2(0f, settingsRt.sizeDelta.y + 18f);
+            }
+            else
+            {
+                nrt.anchorMin = _gear.anchorMin; nrt.anchorMax = _gear.anchorMax;
+                nrt.pivot = _gear.pivot;
+                nrt.sizeDelta = _gear.sizeDelta;
+                nrt.anchoredPosition = _gear.anchoredPosition + new Vector2(0f, _gear.rect.height * 1.5f);
+            }
             nrt.localScale = Vector3.one;
             nrt.localRotation = Quaternion.identity;
 
             var bg = go.AddComponent<Image>();
-            bg.color = new Color(1f, 1f, 1f, 0f);   // 透明底, 但保留 raycast
+            // v1.13: 原先全透明, 图标像悬在草地上; 改成和"设置"按钮同样的纸白底
+            bg.color = new Color(254f / 255f, 249f / 255f, 228f / 255f, 1f);
             bg.raycastTarget = true;
 
             _btn = go.AddComponent<Button>();
@@ -154,7 +170,7 @@ namespace StacklandsPort
             var irt = icon.AddComponent<RectTransform>();
             irt.anchorMin = irt.anchorMax = new Vector2(0.5f, 0.5f);
             irt.pivot = new Vector2(0.5f, 0.5f);
-            float side = Mathf.Min(Mathf.Abs(_gear.rect.width), Mathf.Abs(_gear.rect.height)) * 0.72f;
+            float side = Mathf.Min(Mathf.Abs(nrt.sizeDelta.x), Mathf.Abs(nrt.sizeDelta.y)) * 0.62f;
             irt.sizeDelta = new Vector2(side, side);
             irt.anchoredPosition = Vector2.zero;
             var img = icon.AddComponent<Image>();

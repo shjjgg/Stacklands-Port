@@ -81,7 +81,8 @@ namespace StacklandsPort
                 // 原版暂停面板里的按钮就是「纸色矩形 + 文字」, 没有贴图; 这里照抄同一做法
                 var img = btnGo.AddComponent<Image>();
                 img.sprite = null;
-                img.color = new Color(1f, 0.98f, 0.91f, 1f);
+                // v1.13: 统一成游戏面板那个纸白 —— 实测 HUD/任务栏面板像素 = (254,249,228)
+                img.color = new Color(254f / 255f, 249f / 255f, 228f / 255f, 1f);
                 img.raycastTarget = true;
                 var paper = (Sprite)null;
 
