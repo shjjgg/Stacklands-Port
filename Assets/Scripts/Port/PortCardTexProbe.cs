@@ -67,6 +67,17 @@ namespace StacklandsPort
                                           " chest=" + m2.GetFloat("_IsChest").ToString("F2") +
                                           " foil=" + m2.GetFloat("_Foil").ToString("F2") +
                                           " flip=" + m2.GetFloat("_FlipIcon").ToString("F2"));
+                    // v1.13: 叠卡取证 —— 原版 CardOverlayOffset=0.1 逐张抬高, 子卡只露边与名字;
+                    //   这里把每张卡的 root/孩子数/世界坐标/名字文本是否启用都打出来, 用来判定
+                    //   "三张浆果卡各画一个标签+徽章"是偏移方向错了还是合并逻辑没走。
+                    var rootCard = c.GetRootCard();
+                    PortLog.Write(Tag + when + "   stack root=" + (rootCard == null ? "null" : CardLabel(rootCard)) +
+                                  " children=" + (rootCard == null ? 0 : rootCard.GetChildCount()) +
+                                  " overlay=" + WorldManager.instance.CardOverlayOffset.ToString("F3") +
+                                  " pos=" + c.transform.position.x.ToString("F3") + "," +
+                                  c.transform.position.y.ToString("F3") + "," + c.transform.position.z.ToString("F3") +
+                                  " nameOn=" + (c.CardNameText != null && c.CardNameText.enabled) +
+                                  " nameY=" + (c.CardNameText != null ? c.CardNameText.transform.position.y.ToString("F3") : "n/a"));
                     }
                     catch (System.Exception e) { PortLog.Write(Tag + "异常 " + e.GetType().Name + " " + e.Message); }
                 }

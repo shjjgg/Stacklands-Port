@@ -54,7 +54,11 @@ float3 CardAlbedo(float2 uv, float3 worldPos)
                 float3 baseCol = _Color.rgb + foilOn * shim * _ShineStrength;
 
                 // _336.._359: 半径 0.400390625 的软环 → _Color2
-                float2 ringP = float2((1.0 - jx - 0.5) * zoom, (1.0 - jy - pivot) * zoom - 0.5);
+                // v1.13: 原版 _336=_244 / _337=_246-0.5, 而 _246 是**带 +pivot 的插画 uv**,
+                //   所以光环圆心落在插画坐标 (0.5,0.5) 上。端口漏了 +pivot, 圆心被抬到 0.95 →
+                //   真机上那圈浅色圆盘整体偏上(用户截图里浆果卡上方那个圆)。
+                float2 ringP = float2((1.0 - jx - 0.5) * zoom,
+                                      (1.0 - jy - pivot) * zoom + pivot - 0.5);
                 float  ringD = (hsi > 0.5) ? max(abs(ringP.y), abs(ringP.x)) : length(ringP);
                 float  ring  = 1.0 - saturate((ringD - 0.400390625) / aaU);
                 float3 halo  = lerp(baseCol, _Color2.rgb, ring);      // _354.._359
