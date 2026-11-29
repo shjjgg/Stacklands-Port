@@ -346,6 +346,9 @@ def load_port(path):
     for s in raw:
         if any(s.strip().startswith(k) for k in SKIP_PORT) and not buf:
             continue
+        if s.strip() in ("{", "}") or s.strip().endswith("{"):
+            buf = ""
+            continue
         buf = (buf + " " + s.strip()) if buf else s
         if ";" in buf:
             buf = buf.strip()
@@ -482,6 +485,14 @@ CASES = [
         hsi=0.0, chest=0.0,
     ),
     dict(
+        label="CardShaderTest 内框遮罩（0.1168/0.8832 × 0.03/0.97 + 顶带挖洞）",
+        glsl="shader_extract/glsl_hifi/Custom__CardShaderTest__16_PS.glsl",
+        glsl_node="_435",
+        port="Assets/Shaders/Common/CardAlbedo.cginc",
+        port_var="frame",
+        hsi=0.0, chest=0.0,
+    ),
+    dict(
         label="BoosterShader 圆点（封面中央徽章环）",
         glsl="shader_extract/glsl_hifi/Custom__BoosterShader__08_PS.glsl",
         glsl_node="_267",
@@ -507,10 +518,15 @@ def run_case(c, port_override=None, verbose=True):
     for u in GRID:
         for v in GRID:
             genv = {"TEXCOORD": (u, v), "TEXCOORD.x": u, "TEXCOORD.y": v,
-                    "_208": u, "_215": v,
-                    "cb0._m19.x": c["hsi"], "cb0._m19.y": c["chest"]}
+                    "_208": u, "_215": v, "_224": 1 / 256.0, "_225": 1 / 256.0,
+                    "cb0._m19.x": c["hsi"], "cb0._m19.y": c["chest"],
+                    "cb0._m6": (0.7736, 0.643, 0.1861), "cb0._m13": (1.0, 1.0, 1.0),
+                    "tex_t0": (1.0, 1.0, 1.0, 1.0), "tex_t1": (1.0, 1.0, 1.0, 1.0)}
             penv = {"uv": (u, v), "jx": u, "jy": v, "d1": 0.0, "d2": 0.0,
-                    "_HasSecondaryIcon": c["hsi"], "_IsChest": c["chest"]}
+                    "aaU": 1 / 128.0, "aaV": 1 / 128.0,
+                    "_HasSecondaryIcon": c["hsi"], "_IsChest": c["chest"],
+                    "_Foil": -1.17, "_ShineStrength": 1.0, "_Time": (0, 0, 0),
+                    "tex__IconTex": (1.0, 1.0, 1.0, 1.0), "tex__SecondaryTex": (1.0, 1.0, 1.0, 1.0)}
             try:
                 gv = resolve(c["glsl_node"], glsl_tab, genv, {}, ev)
             except Exception as e:
@@ -570,10 +586,13 @@ def main():
     ap.add_argument("--selfcheck", action="store_true", help="用修复前的 ringP 验证工具能报错")
     ap.add_argument("--const", action="store_true", help="同时做常量多重集审计")
     ap.add_argument("--tex", action="store_true", help="第 2 层：贴图输入约定对比")
+    ap.add_argument("--tex-real", action="store_true", help="第 2 层：用真实卡图 Coin/Bush/Wood/Rock")
     ap.add_argument("--tex-bad", action="store_true", help="反证：把 w0 回退成 s0.a*inXY，应报 FAIL")
     ap.add_argument("--verbose", action="store_true")
     a = ap.parse_args()
 
+    if a.tex_real:
+        return tex_real_main(a.verbose)
     if a.tex:
         return tex_main(a.verbose, a.tex_bad)
 
@@ -727,7 +746,53 @@ def tex_main(verbose, bad=False):
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def tex_real_main(verbose=False):
+    """用真实导出的卡图跑第 2 层：原版约定 = 把透明底 PNG 压到白底上（a=1），端口 = 原样喂。"""
+    try:
+        from PIL import Image
+    except ImportError:
+        print("缺 PIL")
+        return 1
+    gfile = "shader_extract/glsl_hifi/Custom__CardShaderTest__16_PS.glsl"
+    pfile = "Assets/Shaders/Common/CardAlbedo.cginc"
+    pairs = [("_399", "c2.x"), ("_400", "c2.y"), ("_401", "c2.z")]
+    gt, pt = load_glsl(gfile), load_port(pfile)
+    ev = Eval({})
+    print("第 2 层 · 真实卡图（%d × %d 采样）" % (len(GRID), len(GRID)))
+    bad = 0
+    for name in ("Coin", "Bush", "Wood", "Rock"):
+        path = "Assets/Texture2D/%s.png" % name
+        try:
+            im = Image.open(path).convert("RGBA")
+        except Exception as e:
+            print("  跳过 %s: %s" % (name, e))
+            continue
+        n = len(GRID)
+        worst, at = 0.0, None
+        for iu, u in enumerate(GRID):
+            for iv, v in enumerate(GRID):
+                px = im.getpixel((min(im.width - 1, int(u * im.width)), min(im.height - 1, int(v * im.height))))
+                r, a = px[0] / 255.0, px[3] / 255.0
+                r_eq = r * a + (1.0 - a)          # 压到白底 = 原版那张不透明灰度稿
+                genv = tex_env(u, v, quad(r_eq, 1.0), quad(1.0, 1.0), "glsl")
+                penv = tex_env(u, v, quad(r, a), quad(1.0, 1.0), "port")
+                for gnode, pvar in pairs:
+                    try:
+                        gv = resolve(gnode, gt, genv, {}, ev)
+                        pv = resolve(pvar, pt, penv, {}, ev)
+                    except Exception as e:
+                        print("  求值失败 %s: %s" % (name, e))
+                        return 1
+                    d = cmp_val(gv, pv)
+                    if d > worst:
+                        worst, at = d, (u, v, gnode, gv, pv)
+        tag = "PASS" if worst < 1e-4 else "FAIL"
+        print(("  %s %-5s maxΔ=%.6f" % (tag, name, worst)) +
+              ("" if worst < 1e-4 else " @uv=(%.2f,%.2f) 原版=%.4f 端口=%.4f" % at))
+        if worst >= 1e-4:
+            bad += 1
+    return 1 if bad else 0
+
+
 if __name__ == "__main__":
     sys.exit(main())
