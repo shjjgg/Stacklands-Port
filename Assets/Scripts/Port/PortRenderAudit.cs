@@ -63,7 +63,11 @@ namespace StacklandsPort
             PortLog.Write(Tag + "camera clear=" + cam.clearFlags + " bg=" + cam.backgroundColor +
                           " ortho=" + cam.orthographic + " size=" + cam.orthographicSize +
                           " hdr=" + cam.allowHDR + " msaa=" + cam.allowMSAA +
-                          " cullingMask=" + cam.cullingMask + " depth=" + cam.depth);
+                          " cullingMask=" + cam.cullingMask + " depth=" + cam.depth +
+                          " fov=" + cam.fieldOfView.ToString("F2") +
+                          " pos=" + cam.transform.position.ToString("F3") +
+                          " rot=" + cam.transform.eulerAngles.ToString("F3") +
+                          " near=" + cam.nearClipPlane.ToString("F3") + " far=" + cam.farClipPlane.ToString("F3"));
         }
 
         static void DumpPost()

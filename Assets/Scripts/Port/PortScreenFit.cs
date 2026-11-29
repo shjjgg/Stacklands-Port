@@ -63,14 +63,10 @@ namespace StacklandsPort
                     float tanHalf = Mathf.Tan(Mathf.Deg2Rad * _baseFov * 0.5f) * (DesignAspect / aspect);
                     fov = Mathf.Rad2Deg * 2f * Mathf.Atan(tanHalf);
                 }
-                else if (aspect > DesignAspect)
-                {
-                    // 比 16:9 宽(20:9 长屏): 原版两侧会多出一大片空草地、棋盘显小。
-                    // 折中放大一半的差距(最多 15%), 让棋盘更"占满"屏幕又不明显裁切上下。
-                    float zoom = Mathf.Min(1f + (aspect / DesignAspect - 1f) * 0.5f, 1.15f);
-                    float tanHalf = Mathf.Tan(Mathf.Deg2Rad * _baseFov * 0.5f) / zoom;
-                    fov = Mathf.Rad2Deg * 2f * Mathf.Atan(tanHalf);
-                }
+                // v1.07 保真修正: 比 16:9 宽的长屏不再放大视锥。
+                //   旧实现按 aspect 把 fov 从 60 压到 54.8(zoom≈1.10), 属于对原版取景的擅改;
+                //   原版 PC 相机硬值 fov=60 / pos(0,1,-10) / 透视, level0 里读出来的, 与这里 _baseFov 一致。
+                //   宽屏就照原版那样多露两侧, 不做任何缩放。
                 // UI: 游戏内所有 ScreenSpace 画布改成「按高度匹配」, 20:9 上 HUD 不再被放大 25%
                 int scalers = 0;
                 foreach (var sc in Resources.FindObjectsOfTypeAll<CanvasScaler>())
