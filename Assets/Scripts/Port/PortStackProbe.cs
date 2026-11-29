@@ -35,55 +35,63 @@ namespace StacklandsPort
             }
         }
 
+        // v1.21: 真机现象 —— 叠卡时下层卡的"纸面"整块不见了, 只剩它的名字标签梯子浮在草地上。
+        //   旧实现按 transform.parent 找叠卡, 但原版并不 reparent(只挪位置), 所以一条都没打。
+        //   改用 GameCard.Parent/Child 关系, 从头卡往下走, 逐张打印: 位置/缩放/renderer 开关/bounds/
+        //   材质槽/名字标签位置, 让"没画"和"画了但被盖住"一眼可分。
         void Scan()
         {
             var cards = FindObjectsOfType<GameCard>(true);
             for (int i = 0; i < cards.Length; i++)
             {
-                var c = cards[i];
-                if (c == null || c.gameObject == null || !c.gameObject.activeInHierarchy) continue;
-                var parentCard = c.transform.parent != null ? c.transform.parent.GetComponent<GameCard>() : null;
-                if (parentCard == null) continue;                 // 只看"叠在别人上面"的卡
-
-                int depth = 0; Transform t = c.transform;
-                while (t != null && t.GetComponent<GameCard>() != null) { depth++; t = t.parent; }
-                // 顶层卡 = 一直往上直到父级不是卡
-                Transform rt = c.transform;
-                while (rt.parent != null && rt.parent.GetComponent<GameCard>() != null) rt = rt.parent;
-                var rootCard = rt.GetComponent<GameCard>();
-
-                string key = (rootCard != null ? rootCard.GetInstanceID().ToString() : "?") + "@" + depth;
+                var root = cards[i];
+                if (root == null || !root.gameObject.activeInHierarchy) continue;
+                if (root.Parent != null) continue;            // 从头卡开始
+                int n = root.GetChildCount();
+                if (n < 2) continue;
+                string key = "root" + root.GetInstanceID();
                 if (_seen.ContainsKey(key)) continue;
                 _seen[key] = 1;
 
-                var mr = c.GetComponentInChildren<MeshRenderer>();
-                if (mr == null) { PortLog.Write(Tag + "无 MeshRenderer " + c.name); continue; }
-                var mats = mr.sharedMaterials;
                 var sb = new System.Text.StringBuilder();
-                sb.Append(Tag).Append("叠 depth=").Append(depth)
-                  .Append(" 本卡=").Append(c.CardData != null ? c.CardData.Name : c.name)
-                  .Append(" 底层=").Append(rootCard != null && rootCard.CardData != null ? rootCard.CardData.Name : "-")
-                  .Append(" pos=").Append(c.transform.position.ToString("F3"))
-                  .Append(" 槽数=").Append(mats != null ? mats.Length : 0);
-                if (mats != null)
-                {
-                    for (int m = 0; m < mats.Length; m++)
-                    {
-                        var mat = mats[m];
-                        if (mat == null) { sb.Append(" | ").Append(m).Append("=null"); continue; }
-                        sb.Append(" | ").Append(m).Append("=").Append(mat.shader != null ? mat.shader.name : "?")
-                          .Append(" q=").Append(mat.renderQueue);
-                        if (mat.HasProperty("_Color")) { var cc = mat.GetColor("_Color"); sb.Append(" col=").Append(cc.r.ToString("F2")).Append(",").Append(cc.g.ToString("F2")).Append(",").Append(cc.b.ToString("F2")).Append(",").Append(cc.a.ToString("F2")); }
-                        if (mat.HasProperty("_MainTex")) { var tx = mat.GetTexture("_MainTex"); sb.Append(" tex=").Append(tx != null ? (tx.width + "x" + tx.height) : "null"); }
-                    }
-                }
-                if (c.IconRenderer != null)
-                {
-                    sb.Append(" iconSpr=").Append(c.IconRenderer.sprite != null ? c.IconRenderer.sprite.name : "null")
-                      .Append(" iconCol=").Append(c.IconRenderer.color.ToString("F2"))
-                      .Append(" iconEnabled=").Append(c.IconRenderer.enabled);
-                }
+                sb.Append(Tag).Append("叠卡链 张数=").Append(n + 1)
+                  .Append(" 头卡=").Append(root.CardData != null ? root.CardData.Name : root.name);
                 PortLog.Write(sb.ToString());
+
+                var c = root;
+                for (int d = 0; d < 4 && c != null; d++)
+                {
+                    var mr = c.GetComponentInChildren<MeshRenderer>();
+                    var line = new System.Text.StringBuilder();
+                    line.Append(Tag).Append("  [").Append(d).Append("] ")
+                        .Append(c.CardData != null ? c.CardData.Name : c.name)
+                        .Append(" pos=").Append(c.transform.position.ToString("F3"))
+                        .Append(" scale=").Append(c.transform.lossyScale.ToString("F3"))
+                        .Append(" child=").Append(c.Child != null ? "yes" : "no");
+                    if (mr != null)
+                    {
+                        line.Append(" MR=").Append(mr.name)
+                            .Append(" en=").Append(mr.enabled)
+                            .Append(" bounds=").Append(mr.bounds.size.ToString("F3"))
+                            .Append(" center=").Append(mr.bounds.center.ToString("F3"))
+                            .Append(" sortOrder=").Append(mr.sortingOrder);
+                        var mats = mr.sharedMaterials;
+                        for (int m = 0; m < mats.Length; m++)
+                        {
+                            var mat = mats[m];
+                            line.Append(" | ").Append(m).Append("=")
+                                .Append(mat != null && mat.shader != null ? mat.shader.name : "null");
+                            if (mat != null) line.Append(" q=").Append(mat.renderQueue);
+                        }
+                    }
+                    else line.Append(" MR=null");
+                    if (c.CardNameText != null)
+                        line.Append(" namePos=").Append(c.CardNameText.transform.position.ToString("F3"))
+                            .Append(" nameLocal=").Append(c.CardNameText.transform.localPosition.ToString("F3"))
+                            .Append(" nameEn=").Append(c.CardNameText.enabled);
+                    PortLog.Write(line.ToString());
+                    c = c.Child;
+                }
             }
         }
     }
