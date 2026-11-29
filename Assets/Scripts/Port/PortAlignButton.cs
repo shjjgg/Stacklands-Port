@@ -49,6 +49,28 @@ namespace StacklandsPort
             if (!_built) PortLog.Write(Tag + "未找到设置按钮(几何匹配失败)");
         }
 
+        IEnumerator LogPairRects(RectTransform mine, RectTransform ref)
+        {
+            yield return new WaitForSecondsRealtime(1.0f);
+            try
+            {
+                string a = RectStr(mine), b = ref != null ? RectStr(ref) : "(无设置按钮)";
+                PortLog.Write(Tag + "屏幕矩形 对齐键=" + a + " 设置=" + b);
+            }
+            catch (Exception e) { PortLog.Write(Tag + "矩形日志异常 " + e.Message); }
+        }
+
+        static string RectStr(RectTransform rt)
+        {
+            if (rt == null) return "(null)";
+            var cs = new Vector3[4];
+            rt.GetWorldCorners(cs);
+            var p0 = RectTransformUtility.WorldToScreenPoint(null, cs[0]);
+            var p2 = RectTransformUtility.WorldToScreenPoint(null, cs[2]);
+            return string.Format("x{0:F0}..{1:F0} y{2:F0}..{3:F0} ({4:F0}x{5:F0})",
+                p0.x, p2.x, p0.y, p2.y, Mathf.Abs(p2.x - p0.x), Mathf.Abs(p2.y - p0.y));
+        }
+
         // v0.80: 键盘 E 也能触发对齐(旧版 Input 在本作里不可用, 走新版 InputSystem)
         float lastKeyLog = -999f;
 
@@ -156,8 +178,21 @@ namespace StacklandsPort
             nrt.localRotation = Quaternion.identity;
 
             var bg = go.AddComponent<Image>();
-            // v1.13: 原先全透明, 图标像悬在草地上; 改成和"设置"按钮同样的纸白底
-            bg.color = new Color(254f / 255f, 249f / 255f, 228f / 255f, 1f);
+            // v1.16: 不再是"自己涂一块纯色", 而是直接复制设置按钮的 Image
+            //   (同一个 sketchy 纸框 sprite + 同一 Image.Type + 同一实测纸色 254,249,228),
+            //   这样两张纸的边角锯齿、内描边粗细天然一致, 不会出现"一个纸框一个方块"。
+            var srcImg = settingsRt != null ? settingsRt.GetComponent<Image>() : null;
+            if (srcImg != null && srcImg.sprite != null)
+            {
+                bg.sprite = srcImg.sprite;
+                bg.type = srcImg.type;
+                bg.preserveAspect = srcImg.preserveAspect;
+                bg.color = srcImg.color;
+            }
+            else
+            {
+                bg.color = new Color(254f / 255f, 249f / 255f, 228f / 255f, 1f);
+            }
             bg.raycastTarget = true;
 
             _btn = go.AddComponent<Button>();
@@ -177,7 +212,11 @@ namespace StacklandsPort
             img.sprite = _icon; img.color = Color.white; img.preserveAspect = true; img.raycastTarget = false;
 
             PortLog.Write(Tag + "已建 对齐键 于 " + _gear.name + " 上方 side=" + Mathf.RoundToInt(side)
-                + " 齿轮锚点=" + _gear.anchoredPosition + " 对齐键锚点=" + nrt.anchoredPosition);
+                + " 齿轮锚点=" + _gear.anchoredPosition + " 对齐键锚点=" + nrt.anchoredPosition
+                + " 同画布=" + (parent == (settingsRt != null ? settingsRt.parent : null))
+                + " 纸源=" + (srcImg != null && srcImg.sprite != null ? srcImg.sprite.name : "纯色"));
+            // v1.16: 把两个按钮的屏幕像素矩形打出来 —— y 到底差多少不再靠肉眼, 下一版日志可直接算
+            StartCoroutine(LogPairRects(nrt, settingsRt));
             return true;
         }
 
