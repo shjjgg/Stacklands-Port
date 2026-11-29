@@ -39,7 +39,7 @@ namespace StacklandsPort
                 {
                     // 参考: 一张在场上卡牌的世界宽度
                     float cardW = 0f, cardH = 0f;
-                    foreach (var c in Object.FindObjectsOfType<GameCard>())
+                    foreach (var c in UnityEngine.Object.FindObjectsOfType<GameCard>())
                     {
                         if (c == null || !c.gameObject.activeInHierarchy || c.CardRenderer == null) continue;
                         var b = c.CardRenderer.bounds.size;
@@ -49,7 +49,7 @@ namespace StacklandsPort
                     PortLog.Write(Tag + when + " 参考卡牌 bounds=" + cardW.ToString("F3") + "x" + cardH.ToString("F3"));
 
                     int n = 0;
-                    foreach (var pl in Object.FindObjectsOfType<CreatePackLine>())
+                    foreach (var pl in UnityEngine.Object.FindObjectsOfType<CreatePackLine>())
                     {
                         if (pl == null || !pl.gameObject.activeInHierarchy) continue;
                         n++;

@@ -231,7 +231,7 @@ namespace StacklandsPort
             }
             // v1.06: 空名材质的那个 Hidden/InternalErrorShader 找不到归属, 这里补一轮"渲染器→材质→shader"反查。
             int badR = 0;
-            foreach (var r in Object.FindObjectsOfType<Renderer>())
+            foreach (var r in UnityEngine.Object.FindObjectsOfType<Renderer>())
             {
                 if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
                 var mats = r.sharedMaterials;
