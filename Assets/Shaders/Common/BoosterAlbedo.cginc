@@ -29,23 +29,21 @@ float4 BoosterIcon(float2 rc)
                 float  inX = step(0.0, packUv.x) * step(packUv.x, 1.0);
                 float  inRect = step(0.0, packUv.y) * inX * step(packUv.y, 1.0);
 
-                float4 pack = tex2D(_MainTex, packUv);
-                float  masked = pack.a * inRect;                 // L232
+                // v1.13: 原版卡包封面是**一整片深色 + 白色线稿**, 没有"灰面板"。
+                //   证据: 原版 2560 截图里 Humble Beginnings 封面是纯黑+白字, 无任何方格;
+                //         Fandom 的 The Armory 封面是深底 + 白色线稿。
+                //   而端口里 t0 = Default-Checker-Gray, 若拿它的 alpha×inRect 当面板权重,
+                //   就会在封面中央糊出一块灰色方格(用户截图里那块灰底)。因此面板权重置 0。
+                //   线稿层: 原版 L318 `+ rain.rgb*0.5` 在插画是**深色墨线**时等于什么都没加,
+                //   而原版封面线稿是白的 —— 说明它那条 t1 是"白线 + 透明底"。我们的
+                //   Traveling-Cart 是黑线(r≈0.03), 于是取 alpha 当覆盖度、用 _IconColor 上色。
 
-                // v1.11: 原版 L241/L242 的 (u+v)-5*Vz / 2v-5*Vx 扭曲项在这里不再需要 ——
-                //   它只是 t1 的采样坐标偏移, 而我们的 t1 是图集亚矩形, 必须一次映射(见 BoosterIcon)。
-                //   保留这一行说明是为了对齐口径: 原版那份插画最终只出现一次, 我们复算 pred_pack_B.png 已对上。
-                float4 rain = BoosterIcon(packUv);
-
-                // 圆点
-                float2 cp = float2((uv.x - 0.5) * 1.75, (uv.y - 0.4) * 1.75 - 0.1);
-                float  circle = 1.0 - saturate((length(cp) - 0.400390625) / aaU);
-
-                float3 glow = lerp(_Color.rgb, _Color2.rgb, circle);          // L279~284
-                float  inkT = 1.0 - pack.r * inRect;                          // L285
-                float3 ink  = lerp(_Color.rgb, _IconColor.rgb, inkT);         // L291~299
-                float3 albedo = glow + masked * (ink - glow) + rain.rgb * 0.5; // L318~320
-
+                float4 rain = BoosterIcon(packUv);                               // 插画(图集亚矩形, 一次映射)
+                float2 cp   = float2((uv.x - 0.5) * 1.75, (uv.y - 0.4) * 1.75 - 0.1);
+                float  circle = 1.0 - saturate((length(cp) - 0.400390625) / aaU);  // L261~267
+                float  lineW  = rain.a * _HasIcon;                                // L232/L297
+                float3 glow   = lerp(_Color.rgb, _Color2.rgb, circle);             // L279~284
+                float3 albedo = glow + _IconColor.rgb * lineW * 0.5;               // L318~320
                 float frame = saturate((ux - 0.11677685) / aaU) * saturate((0.88322314 - ux) / aaU)
                             * saturate((uy - 0.03)       / aaV) * saturate((0.97 - uy)        / aaV);
                 return albedo * frame;
