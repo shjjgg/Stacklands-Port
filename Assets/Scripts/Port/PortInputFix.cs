@@ -64,7 +64,7 @@ namespace StacklandsPort
             if (es == null) return;
 
             float dpi = Screen.dpi > 0f ? Screen.dpi : 160f;
-            int drag = Mathf.Clamp(Mathf.RoundToInt(dpi * 0.030f), 24, 96);   // ≈3mm
+            int drag = Mathf.Clamp(Mathf.RoundToInt(dpi * 0.110f), 40, 180);  // ≈2.8mm@480dpi=53px
             if (es.pixelDragThreshold < drag)
             {
                 PortLog.Write(Tag + "pixelDragThreshold " + es.pixelDragThreshold + " → " + drag);
@@ -158,6 +158,30 @@ namespace StacklandsPort
                 .GetMethod("AssignDefaultActions", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             if (mi != null) mi.Invoke(m, null);
             else PortLog.Write(Tag + "InputSystemUIInputModule 没有 AssignDefaultActions, 可能指针 action 为空");
+            // 场景里出现多个 EventSystem 时, UGUI 只认 EventSystem.current, 其余的也会各自处理指针,
+            // 结果是同一个点击被吃两次/被丢 → 表现为"点了没反应、要多点几下"。只留一个。
+            var all = UnityEngine.Object.FindObjectsOfType<EventSystem>(true);
+            int dup = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                var e = all[i];
+                if (e == null || e == es) continue;
+                if (e.enabled) { e.enabled = false; dup++; }
+            }
+            if (dup > 0) PortLog.Write(Tag + "禁用重复 EventSystem " + dup + " 个(共 " + all.Length + " 个)");
+
+            // 同一个 EventSystem 上挂多个 BaseInputModule 也会双份处理指针
+            var mods = es.GetComponents<BaseInputModule>();
+            int keep = 0;
+            for (int i = 0; i < mods.Length; i++)
+            {
+                var mm = mods[i];
+                if (mm == null) continue;
+                bool isOur = mm is UnityEngine.InputSystem.UI.InputSystemUIInputModule;
+                if (isOur && keep == 0) { keep = 1; continue; }
+                PortLog.Write(Tag + "移除多余输入模块 " + mm.GetType().Name);
+                UnityEngine.Object.Destroy(mm);
+            }
             PortLog.Write(Tag + "已切到 InputSystemUIInputModule");
         }
 
