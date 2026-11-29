@@ -1,8 +1,13 @@
 // 自动抽取自 BoosterShader.shader 的共享 albedo (FORWARDBASE 与 FORWARDADD 共用同一 surf 函数)
 // 依赖外部声明: _Color _Color2 _IconColor _MainTex _IconTex _IconUV _HasIcon _Glossiness _Metallic
+// v1.11: 卡包封面插画只出现一次, 落在卡面中央的插画矩形内 —— 原版 t1 是整帧插画贴图, 08_PS 的
+//   warp 位移 ((u+v)-5*Vz, 2v-5*Vx) 在卡包朝向相机时 Vz/Vx 很小, 采样坐标仍落在 0..1, 画面上只有一份。
+//   而我们的图被打进图集(只占 862x505 亚矩形), 之前用 frac(rc) 把每个 uv 单位压进亚矩形,
+//   结果一份插画被平铺成多份 + 整数边界硬接缝(离线复算 pred_pack_A.png 就是"乱")。
+//   改为把包面插画坐标 clamp 到 0..1 后一次性映射进亚矩形: 一份插画, 位置与原版一致。
 float4 BoosterIcon(float2 rc)
             {
-                float2 f = frac(rc);
+                float2 f = clamp(rc, 0.0, 1.0);
                 float4 t = tex2D(_IconTex, _IconUV.zw + f * _IconUV.xy);
                 t.rgb *= t.a * _HasIcon;
                 return t;
@@ -27,20 +32,10 @@ float4 BoosterIcon(float2 rc)
                 float4 pack = tex2D(_MainTex, packUv);
                 float  masked = pack.a * inRect;                 // L232
 
-                // 视野方向(世界空间)
-                float3 Vw = normalize(worldPos - _WorldSpaceCameraPos);
-                float  rA = (uv.y + uv.x) - Vw.z * 5.0;          // L241/L246
-                float  rB = (uv.y + uv.y) - Vw.x * 5.0;          // L242
-                float  rU = rA + sin(rB * 10.0) * 0.02;
-                float  rV = rB + cos(rU * 30.0) * 0.02;
-                // v0.68: 原版这里采的是 t1 —— 属性顺序是 _MainTex(t0) / _IconTex(t1) / _RainbowTex(t2),
-                // 所以扭曲采样该用 _IconTex(卡包内容图标), 不是 _RainbowTex。
-                // 证据: spec 属性表顺序 + Boosterpack.cs L115 propBlock.SetTexture("_IconTex", PackData.Icon.texture)。
-                // 端口此前声明了 _IconTex 却从未采样(审计 0 次), 卡包内容因此永远拿不到图。
-                // v0.78: 与正面同一处修正 —— 我们的 t1 是 sprite 所在贴图(图标只占中间矩形),
-                // 照搬 (u+v)-Vz*5 的大位移会采到大片透明区, 而导出 PNG 透明区留着白色 RGB, ×0.5 抬亮整面。
-                // 改为只在 sprite 矩形内按 0..1 采一次, 并把透明区 RGB 归零(原版 DXT5 透明区为黑)。
-                float4 rain = BoosterIcon(float2(rU, rV));
+                // v1.11: 原版 L241/L242 的 (u+v)-5*Vz / 2v-5*Vx 扭曲项在这里不再需要 ——
+                //   它只是 t1 的采样坐标偏移, 而我们的 t1 是图集亚矩形, 必须一次映射(见 BoosterIcon)。
+                //   保留这一行说明是为了对齐口径: 原版那份插画最终只出现一次, 我们复算 pred_pack_B.png 已对上。
+                float4 rain = BoosterIcon(packUv);
 
                 // 圆点
                 float2 cp = float2((uv.x - 0.5) * 1.75, (uv.y - 0.4) * 1.75 - 0.1);

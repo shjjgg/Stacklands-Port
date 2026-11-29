@@ -2,7 +2,7 @@
 // 依赖外部声明: _Color _Color2 _Foil _IconColor _MainTex _IconTex _IconUV _HasIcon _Glossiness _Metallic _SmallCirclePosition _SmallCircleSize _BorderColor
 float4 BoosterIcon(float2 rc)
             {
-                float2 f = frac(rc);
+                float2 f = clamp(rc, 0.0, 1.0);   // v1.11: 同正面, 图集亚矩形只能一次映射
                 float4 t = tex2D(_IconTex, _IconUV.zw + f * _IconUV.xy);
                 t.rgb *= t.a * _HasIcon;
                 return t;
