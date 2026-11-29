@@ -377,9 +377,7 @@ public static class PortBuild
 
         var read = PlayerSettings.GetIconsForTargetGroup(BuildTargetGroup.Android);
         Debug.Log("[PortBuild] Android 图标 = " + IconPath + " " + tex.width + "x" + tex.height +
-                  " 前景=" + (fg != null ? fg.width + "x" + fg.height : "缺") +
-                  " 背景=" + (bg != null ? bg.width + "x" + bg.height : "缺") +
-                  " (回读 " + read.Length + " 项)");
+                  " 传统单图(无自适应层) 回读 " + read.Length + " 项");
     }
 
     // 反射版本: 不依赖编译期的枚举字面量
