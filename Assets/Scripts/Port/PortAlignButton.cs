@@ -23,6 +23,7 @@ namespace StacklandsPort
         Button _btn;
         Sprite _icon;
         bool _built;
+        GameObject _canvasGo;      // v1.26: 对齐键所在 HUD 画布, 按"当前是不是在牌桌上"开关
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -77,6 +78,7 @@ namespace StacklandsPort
         {
             try
             {
+                GateVisibility();
                 // v0.85: v0.84 真机日志里从未出现过 "键盘 E 触发" —— Keyboard.current 很可能为 null(设备无实体键盘/InputSystem 未激活)。
                 // 这里双路取键 + 每 30s 打一次状态, 下次日志能直接判断是哪条路失效。
                 bool pressed = false;
@@ -130,6 +132,7 @@ namespace StacklandsPort
         bool TryBuild()
         {
             var canvasGo = new GameObject("PortAlignCanvas");
+            _canvasGo = canvasGo;
             UnityEngine.Object.DontDestroyOnLoad(canvasGo);
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -184,6 +187,22 @@ namespace StacklandsPort
         // "点击对齐, 重排卡牌=6"), 每次都用"当前重心"重算 → 卡越排越散、格距在 1.45~1.52 之间抖。
         // 点击本身没有重复触发逻辑, 是触摸事件被合成了多次; 这里加 0.8s 冷却 + 固定锚点。
         static float _lastAlign = -999f;
+
+        // v1.26: 可见性门控。之前画布是 DontDestroyOnLoad + sortingOrder 32000, 从主菜单一路挂到
+        //   读档界面都在 (用户: "对齐按钮出现的时机不对")。只在真正坐在牌桌上时才显示——
+        //   GameCanvas.CurrentScreen 是 GameScreen(牌桌)才开; 主菜单/选项/暂停/读档都是别的 SokScreen。
+        void GateVisibility()
+        {
+            if (_canvasGo == null) return;
+            bool want = false;
+            try
+            {
+                var gc = GameCanvas.instance;
+                if (gc != null) want = gc.CurrentScreen is GameScreen;
+            }
+            catch { want = false; }
+            if (_canvasGo.activeSelf != want) _canvasGo.SetActive(want);
+        }
 
         // ---------- 点击 ----------
         void OnClick()
