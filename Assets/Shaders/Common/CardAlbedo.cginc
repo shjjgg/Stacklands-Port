@@ -30,11 +30,16 @@ float3 CardAlbedo(float2 uv, float3 worldPos)
                 float inXY = inX * step(0.0, iconUv.y) * step(iconUv.y, 1.0);
                 float k272 = 1.0 - inXY;
 
-                // _262/_268: 两张贴图都采在 iconUv 上(_MainTex 是卡底, _IconTex 是图标)
+                // _262/_268: 两张贴图都采在 iconUv 上。
+                // v1.10 槽位修正: 原版 t0 是 _IconTex(卡图), 不是 _MainTex ——
+                //   GameCard.SetColors() 只把 IconRenderer.sprite.texture 塞进 _IconTex,
+                //   _MainTex 从头到尾没人绑(CardFront 里是 None, shader 默认 white),
+                //   所以 t0 若是 _MainTex, 所有卡面插画都会变成白方块(截图里的浆果灌木就是这个)。
+                //   t1 则是 _SecondaryTex(箱/磁铁的第二个小图标), 由 _HasSecondaryIcon 门控。
                 float2 clampUv = clamp(iconUv, 0.0, 1.0);
-                float4 s0 = tex2D(_MainTex, clampUv);
                 float2 artUv = clampUv * _IconUV.xy + _IconUV.zw;   // 端口扩展: 图集矩形
-                float4 s1 = tex2D(_IconTex, artUv);
+                float4 s0 = tex2D(_IconTex, artUv);
+                float4 s1 = tex2D(_SecondaryTex, clampUv);
 
                 // _276/_280: 两张图 alpha 落在区域内的权重
                 float w0 = s0.a * inXY;
