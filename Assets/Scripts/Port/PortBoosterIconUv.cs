@@ -201,6 +201,24 @@ namespace StacklandsPort
                     }
                     catch { }
 
+                    // v1.29: 箔片(_RainbowTex)按视方向扭曲采样, uv 会跑出 0..1, 必须 Repeat,
+                    //   否则整面被夹成一条, 真机上就是那道"黄绿大圆弧刷痕"。
+                    try
+                    {
+                        var mr = bp.PackRenderer;
+                        foreach (var mm in mr.sharedMaterials)
+                        {
+                            if (mm == null || !mm.HasProperty("_RainbowTex")) continue;
+                            var rt = mm.GetTexture("_RainbowTex") as Texture2D;
+                            if (rt != null && rt.wrapMode != TextureWrapMode.Repeat)
+                            {
+                                rt.wrapMode = TextureWrapMode.Repeat;
+                                PortLog.Write(Tag + "箔片贴图 wrap 改 Repeat: " + rt.name);
+                            }
+                        }
+                    }
+                    catch { }
+
                     if (!_geoLogged) { _geoLogged = true; LogGeo(bp); }
                     LogNear(bp);
                     var m = bp.PackRenderer;
