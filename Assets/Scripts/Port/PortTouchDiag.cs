@@ -30,8 +30,14 @@ namespace StacklandsPort
             _inst = go.AddComponent<PortTouchDiag>();
         }
 
+        bool _verbose;
+
         void Start()
         {
+            // v1.12: 默认闭嘴 —— 每次按下都要 FindObjectsOfTypeAll<Canvas> + RaycastAll + 拼字符串,
+            //   正是"点起来发飘"的一部分。需要取证时在 persistentDataPath 放 port_touch_diag.txt 即可。
+            try { _verbose = System.IO.File.Exists(System.IO.Path.Combine(Application.persistentDataPath, "port_touch_diag.txt")); } catch { }
+            if (!_verbose) { enabled = false; return; }
             try { EnhancedTouchSupport.Enable(); _ready = true; }
             catch (System.Exception e) { PortLog.Write(Tag + "EnhancedTouch 不可用 " + e.GetType().Name); }
         }

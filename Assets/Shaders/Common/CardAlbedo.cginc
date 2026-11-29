@@ -64,12 +64,18 @@ float3 CardAlbedo(float2 uv, float3 worldPos)
                 float3 topC = lerp(halo, _Color2.rgb, topW);          // _362.._367
 
                 // _368/_383: 卡底纸色 = lerp(_Color,_IconColor, 1-t0.r*…) 再按 t0.a 混到 topC
-                float3 paper = lerp(_Color.rgb, _IconColor.rgb, 1.0 - s0.r * k272);
+                // v1.12: 我们的卡图是"透明底 + 描边"的 PNG, 而原版那张 t0 是**白底不透明**的灰度稿:
+                //   原版 1-r 在透明区(r 读到 0)会被当成"实心墨", 于是整块插画区被涂成一片墨色 ——
+                //   硬币卡成了纯黑圆盘、浆果灌木成了一团白斑, 就是这个原因。
+                //   修法: 透明处(a=0)按纸色处理, 即 tone = lerp(1, r, a)。不透明像素(a=1)与原来逐位等价。
+                float  tone0 = lerp(1.0, s0.r, s0.a);
+                float3 paper = lerp(_Color.rgb, _IconColor.rgb, 1.0 - tone0 * (1.0 - k272));
                 float3 c1    = lerp(topC, paper, w0);
 
                 // _388/_389/_399: 两个标志都为 0 时不叠第二张图
                 float  both0 = (hsi == 0.0 && isChest == 0.0) ? 1.0 : 0.0;
-                float3 ink   = lerp(_Color.rgb, _IconColor.rgb, 1.0 - s1.r * k272);
+                float  tone1 = lerp(1.0, s1.r, s1.a);                  // v1.12 同上
+                float3 ink   = lerp(_Color.rgb, _IconColor.rgb, 1.0 - tone1 * (1.0 - k272));
                 float3 c2    = (both0 > 0.5) ? c1 : lerp(c1, ink, w1);
 
                 // _483/_484: 闪膜(仅 _Foil>0.5), 加法叠 cb0._m18.x

@@ -28,6 +28,11 @@ namespace StacklandsPort
 
         float _t; bool _done; int _kick; float _next;
 
+        void Awake()
+        {
+            try { Application.targetFrameRate = 60; QualitySettings.vSyncCount = 0; } catch { }
+        }
+
         void Update()
         {
             _t += Time.unscaledDeltaTime;
@@ -38,13 +43,13 @@ namespace StacklandsPort
                 try { Fix(); } catch (Exception e) { PortLog.Write(Tag + "失败 " + e.GetType().Name + " " + e.Message); }
                 try { FixScroll(true); } catch (Exception e) { PortLog.Write(Tag + "Scroll 失败 " + e.Message); }
                 try { FixTouch(true); } catch (Exception e) { PortLog.Write(Tag + "Touch 失败 " + e.Message); }
-                _next = Time.unscaledTime + 2f;
+                _next = Time.unscaledTime + 1f;
                 return;
             }
             // 面板/任务栏是运行时新建的, 前 80 秒每 2 秒补扫一遍, 之后停手
-            if (_kick < 40 && Time.unscaledTime >= _next)
+            if (_kick < 6 && Time.unscaledTime >= _next)
             {
-                _next = Time.unscaledTime + 2f;
+                _next = Time.unscaledTime + 3f;
                 _kick++;
                 try { FixScroll(false); } catch { }
                 try { FixTouch(false); } catch { }
@@ -64,7 +69,7 @@ namespace StacklandsPort
             if (es == null) return;
 
             float dpi = Screen.dpi > 0f ? Screen.dpi : 160f;
-            int drag = Mathf.Clamp(Mathf.RoundToInt(dpi * 0.110f), 40, 180);  // ≈2.8mm@480dpi=53px
+            int drag = Mathf.Clamp(Mathf.RoundToInt(dpi * 0.042f), 12, 64);   // v1.12: ≈1.4mm@480dpi=20px —— 53px 时列表要拖半只手指才动
             if (es.pixelDragThreshold < drag)
             {
                 PortLog.Write(Tag + "pixelDragThreshold " + es.pixelDragThreshold + " → " + drag);
@@ -74,7 +79,7 @@ namespace StacklandsPort
             // StandaloneInputModule 没有 deselectOnBackgroundClick, 原版行为即背景点击取消选择, 保持默认
 
             // 统一向外扩 12 个布局单位(≈半指宽), 只扩射线命中, 不动渲染
-            float pad = 24f;
+            float pad = 10f;
             int padded = 0;
             var buttons = UnityEngine.Object.FindObjectsOfType<Button>(true);
             for (int i = 0; i < buttons.Length; i++)
