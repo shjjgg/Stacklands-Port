@@ -619,7 +619,10 @@ def main():
             if op:
                 print("      端口有、原版没有的字面数: " + ", ".join("%g" % x for x in sorted(op)[:12]))
 
-    print("\n结果: %d/%d PASS" % (len(CASES) - fail, len(CASES)))
+    if booster_check():
+        fail += 1
+    total = len(CASES) + 1
+    print("\n结果: %d/%d PASS" % (total - fail, total))
     return 1 if fail else 0
 
 
@@ -792,6 +795,43 @@ def tex_real_main(verbose=False):
         if worst >= 1e-4:
             bad += 1
     return 1 if bad else 0
+
+
+
+def booster_check():
+    """卡包封面 albedo：原版 t0=White(未绑定默认白)、t1=白线透明底；端口 t1 的线宽取自 alpha。"""
+    gt = load_glsl("shader_extract/glsl_hifi/Custom__BoosterShader__08_PS.glsl")
+    pt = load_port("Assets/Shaders/Common/BoosterAlbedo.cginc")
+    pt["rain"] = "tex__IconTex"
+    pt["__out"] = "albedo * frame"
+    DARK, BLACK = (0.124, 0.127, 0.217), (0.0, 0.0, 0.0)
+    pairs = [("_321", "__out.x"), ("_322", "__out.y"), ("_323", "__out.z")]
+    ev = Eval({})
+    worst, at, n = 0.0, None, 0
+    for u in GRID:
+        for v in GRID:
+            for a in (0.0, 1.0):
+                genv = {"TEXCOORD": (u, v), "TEXCOORD.x": u, "TEXCOORD.y": v,
+                        "_185": u, "_191": v, "_200": 1 / 256.0, "_201": 1 / 256.0,
+                        "tex_t0": (1.0, 1.0, 1.0, 1.0), "tex_t1": (a, a, a, 1.0),
+                        "cb0._m6": DARK, "cb0._m8": BLACK, "cb0._m11": (1.0, 1.0, 1.0),
+                        "cb1._m4": (0.0, 0.0, 0.0)}
+                penv = {"uv": (u, v), "jx": u, "jy": v, "d1": 0.0, "d2": 0.0, "_HasIcon": 1.0,
+                        "_Color": DARK, "_Color2": BLACK, "_IconColor": (1.0, 1.0, 1.0),
+                        "tex__IconTex": (0.0, 0.0, 0.0, a), "_Time": (0.0, 0.0, 0.0)}
+                for gnode, pvar in pairs:
+                    g = resolve(gnode, gt, genv, {}, ev)
+                    p = resolve(pvar, pt, penv, {}, ev)
+                    d = abs(g - p)
+                    if d > 1e-4:
+                        n += 1
+                    if d > worst:
+                        worst, at = d, (round(u, 2), round(v, 2), a, gnode, round(g, 4), round(p, 4))
+    ok = worst < 1e-4
+    print(("PASS " if ok else "FAIL ") + "BoosterShader 封面 albedo（矩形内 _Color 垫底 + 白线半加）")
+    print("      maxΔ=%.6f 差异点=%d/%d%s" % (worst, n, 3 * len(GRID) * len(GRID) * 2,
+                                          "" if ok else " @%s" % (at,)))
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
