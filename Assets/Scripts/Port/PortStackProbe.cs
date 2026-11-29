@@ -85,10 +85,23 @@ namespace StacklandsPort
                             .Append(" en=").Append(mr.enabled)
                             .Append(" y=").Append(mr.bounds.center.y.ToString("F3"))
                             .Append(" size=").Append(mr.bounds.size.ToString("F3"))
-                            .Append(" q=").Append(mr.material != null ? mr.material.renderQueue : -1);
+                            .Append(" q=").Append(mr.material != null ? mr.material.renderQueue : -1)
+                            .Append(" shadow=").Append(mr.shadowCastingMode);
                         for (int m = 0; m < mats.Length; m++)
                             sb2.Append(" | ").Append(m).Append("=")
                                 .Append(mats[m] != null && mats[m].shader != null ? mats[m].shader.name : "null");
+                        // v1.27: 下层卡"看着透明"最可能是每张卡自己的颜色 alpha 不同 —— 这里把
+                        //   MaterialPropertyBlock 里的 _Color/_Color2 连同 alpha 一起打出来(每材质各一份)。
+                        var pb = new MaterialPropertyBlock();
+                        for (int m = 0; m < mats.Length; m++)
+                        {
+                            if (mats[m] == null || !mats[m].HasProperty("_Color")) continue;
+                            mr.GetPropertyBlock(pb, m);
+                            Color c0 = pb.GetColor("_Color");
+                            Color c2 = pb.GetColor("_Color2");
+                            sb2.Append(" | m").Append(m).Append(" _Color.a=").Append(c0.a.ToString("F3"))
+                                .Append(" _Color2.a=").Append(c2.a.ToString("F3"));
+                        }
                         PortLog.Write(sb2.ToString());
                     }
                     c = c.Child;
