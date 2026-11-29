@@ -69,47 +69,10 @@ namespace StacklandsPort
                 scaler.matchWidthOrHeight = 1f;   // v0.36: 按高度匹配, 20:9 等长屏上按钮尺寸与原设计一致
                 root.AddComponent<GraphicRaycaster>();
 
-                var btnGo = new GameObject("PortSettingsButton");
-                btnGo.transform.SetParent(root.transform, false);
-                var rt = btnGo.AddComponent<RectTransform>();
-                rt.anchorMin = new Vector2(1f, 0.5f);
-                rt.anchorMax = new Vector2(1f, 0.5f);
-                rt.pivot = new Vector2(1f, 0.5f);
-                rt.sizeDelta = new Vector2(150f, 110f);
-                rt.anchoredPosition = new Vector2(-30f, -110f);
-
-                // 原版暂停面板里的按钮就是「纸色矩形 + 文字」, 没有贴图; 这里照抄同一做法
-                var img = btnGo.AddComponent<Image>();
-                img.sprite = null;
-                // v1.13: 统一成游戏面板那个纸白 —— 实测 HUD/任务栏面板像素 = (254,249,228)
-                img.color = new Color(254f / 255f, 249f / 255f, 228f / 255f, 1f);
-                img.raycastTarget = true;
-                var paper = (Sprite)null;
-
-                _btn = btnGo.AddComponent<Button>();
-                _btn.targetGraphic = img;
-                _btn.onClick.AddListener(OnClick);
-
-                var labelGo = new GameObject("Label");
-                labelGo.transform.SetParent(btnGo.transform, false);
-                var lrt = labelGo.AddComponent<RectTransform>();
-                lrt.anchorMin = Vector2.zero;
-                lrt.anchorMax = Vector2.one;
-                lrt.offsetMin = new Vector2(6f, 4f);
-                lrt.offsetMax = new Vector2(-6f, -4f);
-
-                var txt = labelGo.AddComponent<TMPro.TextMeshProUGUI>();
-                var font = FindAnySceneFont();
-                if (font != null) txt.font = font;
-                txt.text = "设置";
-                txt.fontSize = 44f;
-                txt.color = new Color(0.10f, 0.09f, 0.07f, 1f);
-                txt.alignment = TMPro.TextAlignmentOptions.Center;
-                txt.raycastTarget = false;
-                _label = txt;
-                _fontFrames = 0;
-
-                PortLog.Marker("quickmenu built paper=" + (paper != null));
+                // v1.17: 不再自建"设置"按钮 —— 原版齿轮按钮本身就能开设置, 我们那块纸白方块
+                //   既多余又简陋(还导致进游戏瞬间闪现)。暂停/设置改由长按顶部时间栏触发(PortPauseHold)。
+                //   这里只保留 Canvas 与字体探测, 免得中文 UI 字体丢失。
+                PortLog.Marker("quickmenu canvas only, no button");
             }
 
             static TMPro.TMP_FontAsset FindAnySceneFont()
