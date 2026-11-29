@@ -71,8 +71,7 @@ namespace StacklandsPort
                 es.pixelDragThreshold = drag;
             }
 
-            var module = es.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
-            if (module != null) module.deselectOnBackgroundClick = false;
+            // StandaloneInputModule 没有 deselectOnBackgroundClick, 原版行为即背景点击取消选择, 保持默认
 
             // 统一向外扩 12 个布局单位(≈半指宽), 只扩射线命中, 不动渲染
             float pad = 12f;
@@ -145,19 +144,25 @@ namespace StacklandsPort
             if (es == null) { PortLog.Write(Tag + "场景里没有 EventSystem"); return; }
 
             var legacy = es.GetComponent<StandaloneInputModule>();
-            if (legacy != null)
+            if (legacy != null && !(legacy is PortStandaloneInputModule))
             {
                 UnityEngine.Object.Destroy(legacy);
                 PortLog.Write(Tag + "已移除 StandaloneInputModule(它读旧 Input, 每帧抛异常, UI 收不到指针)");
             }
 
-            var m = es.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
-            if (m == null) m = es.gameObject.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+            // v1.03: 不再用 InputSystemUIInputModule(pointer 语义), 换成 PortStandaloneInputModule
+            // (StandaloneInputModule 的骨 + 自建 BaseInput), 与原版桌面 UI 的鼠标语义逐位一致。
+            var ism = es.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+            if (ism != null)
+            {
+                UnityEngine.Object.Destroy(ism);
+                PortLog.Write(Tag + "已移除 InputSystemUIInputModule(pointer 语义, 与桌面 UI 不一致)");
+            }
+            var mine = es.GetComponent<StacklandsPort.PortStandaloneInputModule>();
+            if (mine == null) mine = es.gameObject.AddComponent<StacklandsPort.PortStandaloneInputModule>();
+            // IsModuleSupported 内部会碰旧 Input(被禁用时会抛), 直接强制激活绕开
+            mine.forceModuleActive = true;
 
-            var mi = typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule)
-                .GetMethod("AssignDefaultActions", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (mi != null) mi.Invoke(m, null);
-            else PortLog.Write(Tag + "InputSystemUIInputModule 没有 AssignDefaultActions, 可能指针 action 为空");
             // 场景里出现多个 EventSystem 时, UGUI 只认 EventSystem.current, 其余的也会各自处理指针,
             // 结果是同一个点击被吃两次/被丢 → 表现为"点了没反应、要多点几下"。只留一个。
             var all = UnityEngine.Object.FindObjectsOfType<EventSystem>(true);
@@ -170,19 +175,18 @@ namespace StacklandsPort
             }
             if (dup > 0) PortLog.Write(Tag + "禁用重复 EventSystem " + dup + " 个(共 " + all.Length + " 个)");
 
-            // 同一个 EventSystem 上挂多个 BaseInputModule 也会双份处理指针
+            // 同一个 EventSystem 上挂多个 BaseInputModule 会双份处理指针
             var mods = es.GetComponents<BaseInputModule>();
-            int keep = 0;
+            int kept = 0;
             for (int i = 0; i < mods.Length; i++)
             {
                 var mm = mods[i];
                 if (mm == null) continue;
-                bool isOur = mm is UnityEngine.InputSystem.UI.InputSystemUIInputModule;
-                if (isOur && keep == 0) { keep = 1; continue; }
+                if (mm == mine && kept == 0) { kept = 1; continue; }
                 PortLog.Write(Tag + "移除多余输入模块 " + mm.GetType().Name);
                 UnityEngine.Object.Destroy(mm);
             }
-            PortLog.Write(Tag + "已切到 InputSystemUIInputModule");
+            PortLog.Write(Tag + "已切到 PortStandaloneInputModule(触摸→鼠标左键桥)");
         }
 
         // 任务栏滑不动的第二种可能: 内容高度算成 0, ScrollRect 认为"不需要滚动"。

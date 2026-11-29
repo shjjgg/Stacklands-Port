@@ -101,6 +101,32 @@ namespace StacklandsPort
                 }
             }
             PortLog.Write(Tag + " " + sb);
+
+            // 在命中栈顶挂一个点击探针: 若松手后 0.4s 内没有 Click 日志, 就是"命中对但 click 没派发"
+            if (list.Count > 0)
+            {
+                var top = list[0].gameObject;
+                if (top != null)
+                {
+                    var probe = top.GetComponent<ClickProbe>();
+                    if (probe == null) probe = top.AddComponent<ClickProbe>();
+                    probe.Arm();
+                }
+            }
+        }
+    }
+
+    /// <summary>接管一次 IPointerClickHandler, 只用来证明"事件到底有没有派发到控件"。</summary>
+    public class ClickProbe : MonoBehaviour, IPointerClickHandler
+    {
+        bool _armed; int _n;
+        public void Arm() { _armed = true; }
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (!_armed) return;
+            _armed = false;
+            _n++;
+            PortLog.Write("[TouchDiag] Click 已派发 → " + gameObject.name + " #" + _n);
         }
     }
 }
