@@ -18,6 +18,17 @@ namespace StacklandsPort
         static readonly StringBuilder Buffer = new StringBuilder();
         static readonly string[] Lines = new string[MaxLines];
         static bool _visible;
+        // v1.05: 发布包不再把异常糊在屏幕左上角(真机截图里那团 Steamworks 报错叠字就是它)。
+        // 仍写文件日志; 要现场看屏幕就放一个 debug_hud 文件。
+        static bool HudAllowed
+        {
+            get
+            {
+                if (Debug.isDebugBuild) return true;
+                try { return System.IO.File.Exists(System.IO.Path.Combine(Application.persistentDataPath, "debug_hud")); }
+                catch { return false; }
+            }
+        }
         static int _count;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -60,7 +71,7 @@ namespace StacklandsPort
         {
             void OnGUI()
             {
-                if (!_visible) return;
+                if (!_visible || !HudAllowed) return;
                 var style = new GUIStyle(GUI.skin.label) { fontSize = 18, wordWrap = true };
                 style.normal.textColor = new Color(1f, 0.85f, 0.3f);
                 GUI.Box(new Rect(0, 0, Screen.width, Screen.height), GUIContent.none);

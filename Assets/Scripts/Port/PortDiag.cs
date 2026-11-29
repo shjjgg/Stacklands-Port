@@ -277,6 +277,11 @@ namespace StacklandsPort
             void DrawHud()
             {
                 if (_hidden) return;
+                if (!Debug.isDebugBuild)
+                {
+                    try { if (!System.IO.File.Exists(System.IO.Path.Combine(Application.persistentDataPath, "debug_hud"))) return; }
+                    catch { return; }
+                }
                 if (_hideAt == 0f) _hideAt = Time.unscaledTime + 120f;
                 if (Time.unscaledTime > _hideAt) return;
                 if (_lines.Count == 0) Refresh();
