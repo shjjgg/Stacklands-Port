@@ -14,11 +14,13 @@
 //   3  严格设置校验失败(PlayerSettings 回读不一致 / Shader 编译错误 / 自研 shader 数量不足)
 //   4  构建结果不合格(结果非 Succeeded / error 计数 > 0 / warning 未放行 / 产物过小 / Release 用调试签名)
 #if UNITY_EDITOR
+using UnityEditor.Android;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -32,7 +34,7 @@ public static class PortBuild
     // 移植包使用独立包名, 不冒充官方包; 可由 BUNDLE_IDENTIFIER 覆盖。
     private const string DefaultBundleIdentifier = "com.sokpop.stacklands.port";
     private const int DefaultMinSdkVersion = 26;
-    private const string PortVersionName = "1.23";
+    private const string PortVersionName = "1.24";
 
     // 原版场景: Assets/SokpopIntro/IntroScene.unity → Assets/Scenes/SampleScene.unity
     private static readonly string[] RequiredScenes =
@@ -308,9 +310,11 @@ public static class PortBuild
         PlayerSettings.colorSpace = ColorSpace.Linear;
         PlayerSettings.SetMobileMTRendering(BuildTargetGroup.Android, true);
 
-        // 启动画面: 原版显示 Unity logo
-        PlayerSettings.SplashScreen.show = true;
-        PlayerSettings.SplashScreen.showUnityLogo = true;
+        // 启动画面: v1.24 关闭。原版 PC 没有 Unity logo 片头, 这里开着一秒多的白底 Unity 标
+        //   和"1:1 复刻"冲突(用户反复反馈"又出现 Unity")。Personal 授权若强制显示, Unity 会忽略
+        //   这两行, 属预期, 不影响出包。
+        PlayerSettings.SplashScreen.show = false;
+        PlayerSettings.SplashScreen.showUnityLogo = false;
 
         // 屏幕方向: 原版方向未从二进制解出, 默认横屏左, 由 SCREEN_ORIENTATION 覆盖。
         PlayerSettings.defaultInterfaceOrientation = ParseOrientation(
@@ -380,8 +384,34 @@ public static class PortBuild
         {
             // 不同 Unity 版本的 IconKind 命名不一样(本机 2022.3 没有 Round/Foreground/Background 字面量),
             // 这里用反射按名字找, 并把真实可用名打出来, 便于后续固化。
-            TrySetIconsByName(BuildTargetGroup.Android, fg, new[] { "Foreground", "AdaptiveForeground", "Adaptive" });
-            TrySetIconsByName(BuildTargetGroup.Android, bg, new[] { "Background", "AdaptiveBackground" });
+            // v1.24: 真正能设自适应前景/背景的是 PlatformIcon API(AndroidPlatformIconKind.Adaptive),
+            //   旧 SetIconsForTargetGroup + IconKind 只有 Application/Settings/... 六个种类, 里面没有
+            //   前景/背景槽 —— 所以以前的反射按名字找必然全落空, Unity 只好给前景塞一张白方块(实测
+            //   ic_launcher_foreground = 108x108 LA, 91% 像素不透明), 桌面上就成了"白板/Unity"的样子。
+            bool adaptiveOk = false;
+            try
+            {
+                var kind = AndroidPlatformIconKind.Adaptive;
+                var slots = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    var tex2 = new Texture2D[slots[i].maxLayerCount];
+                    for (int l = 0; l < tex2.Length; l++) tex2[l] = (l == 0) ? fg : bg;   // 0=前景, 1=背景
+                    slots[i].SetTextures(tex2);
+                }
+                PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, slots);
+                adaptiveOk = true;
+                Debug.Log("[PortBuild] 自适应图标槽 = " + slots.Length + " (前景=" + fg.width + " 背景=" + bg.width + ")");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[PortBuild] 自适应图标设置失败: " + ex.GetType().Name + " " + ex.Message);
+            }
+            if (!adaptiveOk)
+            {
+                TrySetIconsByName(BuildTargetGroup.Android, fg, new[] { "Foreground", "AdaptiveForeground", "Adaptive" });
+                TrySetIconsByName(BuildTargetGroup.Android, bg, new[] { "Background", "AdaptiveBackground" });
+            }
         }
         LogIconKinds();
 
