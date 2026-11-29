@@ -135,10 +135,92 @@ namespace StacklandsPort
                         }
                         PortLog.Write(sb2.ToString());
                     }
-                    if (d > 0) StartCoroutine(Flash(c));
+                    if (d > 0) { StartCoroutine(Flash(c)); StartCoroutine(ABTest(root)); }
                     c = c.Child;
                 }
             }
+        }
+
+
+        // v1.29 两组决定性 A/B(每次叠卡只跑一次, 顺序执行):
+        //   A: 把下层卡的卡面材质槽换成纯洋红 Standard(自带自发光) 2 秒
+        //      —— 看见洋红条 = 几何与像素管线都在, 只是颜色/深度/光照算错;
+        //         看不见洋红 = 这块几何根本没被光栅化。
+        //   B: A 之后把"最前面那张卡"的卡面 renderer 临时关 2 秒
+        //      —— 若下层纸面这时冒出来, 说明前面那张卡在遮它(深度/排序问题);
+        //         仍不出现, 说明下层卡从来就没画。
+        static bool _abBusy;
+
+        static Material MakeMagenta()
+        {
+            var sh = Shader.Find("Standard");
+            if (sh == null) sh = Shader.Find("Unlit/Color");
+            var m = new Material(sh != null ? sh : Shader.Find("Sprites/Default"));
+            if (m.HasProperty("_Color")) m.SetColor("_Color", new Color(1f, 0f, 1f, 1f));
+            if (m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", new Color(1f, 0f, 1f, 1f)); }
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            return m;
+        }
+
+        IEnumerator ABTest(GameCard root)
+        {
+            if (_abBusy) yield break;
+            _abBusy = true;
+            try
+            {
+                var mats = new List<Material>();
+                var rds = new List<MeshRenderer>();
+                var c = root;
+                int idx = 0;
+                while (c != null && idx < 6)
+                {
+                    var mr = c.CardRenderer;
+                    if (mr != null && mr.sharedMaterials != null && mr.sharedMaterials.Length >= 3)
+                    {
+                        mats.Add(mr.sharedMaterials[2]);
+                        rds.Add(mr);
+                    }
+                    c = c.Child; idx++;
+                }
+                if (rds.Count < 2) yield break;
+                var mag = MakeMagenta();
+                for (int i = 0; i < rds.Count; i++)
+                {
+                    var arr = rds[i].sharedMaterials;
+                    arr[2] = mag;
+                    rds[i].sharedMaterials = arr;
+                }
+                PortLog.Write(Tag + "A/B 测试A 已把 " + rds.Count + " 张卡的卡面换成洋红 2s");
+                yield return new WaitForSecondsRealtime(2.0f);
+                for (int i = 0; i < rds.Count; i++)
+                {
+                    var arr = rds[i].sharedMaterials;
+                    arr[2] = mats[i];
+                    rds[i].sharedMaterials = arr;
+                }
+                PortLog.Write(Tag + "A/B 测试A 已还原");
+
+                yield return new WaitForSecondsRealtime(1.0f);
+                // 最前面那张(Child==null)的卡面临时关掉
+                var last = root;
+                while (last.Child != null) last = last.Child;
+                var lastMr = last.CardRenderer;
+                if (lastMr != null)
+                {
+                    lastMr.enabled = false;
+                    PortLog.Write(Tag + "A/B 测试B 已临时关掉最前卡卡面 2s (" + (last.CardData != null ? last.CardData.Name : last.name) + ")");
+                    yield return new WaitForSecondsRealtime(2.0f);
+                    lastMr.enabled = true;
+                    PortLog.Write(Tag + "A/B 测试B 已还原");
+                }
+            }
+            finally { StartCoroutine(ClearBusy()); }
+        }
+
+        IEnumerator ClearBusy()
+        {
+            yield return new WaitForSecondsRealtime(1.0f);
+            _abBusy = false;
         }
 
         // v1.28 A/B: 把下层卡卡面材质槽的 _Color 临时涂成洋红 1.5 秒。

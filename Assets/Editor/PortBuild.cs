@@ -34,7 +34,7 @@ public static class PortBuild
     // 移植包使用独立包名, 不冒充官方包; 可由 BUNDLE_IDENTIFIER 覆盖。
     private const string DefaultBundleIdentifier = "com.sokpop.stacklands.port";
     private const int DefaultMinSdkVersion = 26;
-    private const string PortVersionName = "1.28";
+    private const string PortVersionName = "1.29";
 
     // 原版场景: Assets/SokpopIntro/IntroScene.unity → Assets/Scenes/SampleScene.unity
     private static readonly string[] RequiredScenes =
@@ -370,51 +370,9 @@ public static class PortBuild
         TrySetIconsByName(BuildTargetGroup.Android, tex, new[] { "Application" });
         TrySetIconsByName(BuildTargetGroup.Android, tex, new[] { "Round", "RoundIcon" });
 
-        // 自适应图标(API26+): 前景必须是"透明底图形", 背景必须"不透明"。
-        // 之前只给了 Application 一项, 前景槽空着 → Android 8+ 拿 Unity 默认立方体当前景, 叠在
-        // 我们的米色圆底上, 就是用户看到的"app 图标上又出现 Unity 图标"。
-        var fg = AssetDatabase.LoadAssetAtPath<Texture2D>(FgPath);
-        var bg = AssetDatabase.LoadAssetAtPath<Texture2D>(BgPath);
-        if (fg == null || bg == null)
-        {
-            Debug.LogWarning("[PortBuild] 缺自适应图标分层 " + FgPath + " / " + BgPath +
-                             "; 自适应前景会退回 Unity 默认图标");
-        }
-        else
-        {
-            // 不同 Unity 版本的 IconKind 命名不一样(本机 2022.3 没有 Round/Foreground/Background 字面量),
-            // 这里用反射按名字找, 并把真实可用名打出来, 便于后续固化。
-            // v1.24: 真正能设自适应前景/背景的是 PlatformIcon API(AndroidPlatformIconKind.Adaptive),
-            //   旧 SetIconsForTargetGroup + IconKind 只有 Application/Settings/... 六个种类, 里面没有
-            //   前景/背景槽 —— 所以以前的反射按名字找必然全落空, Unity 只好给前景塞一张白方块(实测
-            //   ic_launcher_foreground = 108x108 LA, 91% 像素不透明), 桌面上就成了"白板/Unity"的样子。
-            bool adaptiveOk = false;
-            try
-            {
-                var kind = AndroidPlatformIconKind.Adaptive;
-                var slots = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    // v1.25: 槽位顺序是 [0]=Background, [1]=Foreground —— v1.24 按"0=前景"塞反了,
-                    //   结果背景槽拿到透明图形、前景槽拿到不透明米色块, 整个图标被米色盖死。
-                    var tex2 = new Texture2D[slots[i].maxLayerCount];
-                    for (int l = 0; l < tex2.Length; l++) tex2[l] = (l == 0) ? bg : fg;
-                    slots[i].SetTextures(tex2);
-                }
-                PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, slots);
-                adaptiveOk = true;
-                Debug.Log("[PortBuild] 自适应图标槽 = " + slots.Length + " (前景=" + fg.width + " 背景=" + bg.width + ")");
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning("[PortBuild] 自适应图标设置失败: " + ex.GetType().Name + " " + ex.Message);
-            }
-            if (!adaptiveOk)
-            {
-                TrySetIconsByName(BuildTargetGroup.Android, fg, new[] { "Foreground", "AdaptiveForeground", "Adaptive" });
-                TrySetIconsByName(BuildTargetGroup.Android, bg, new[] { "Background", "AdaptiveBackground" });
-            }
-        }
+        // v1.29: 不再用自适应图层。真机上自适应的前景/背景/遮罩三者叠加很难对齐(用户看到的是
+        //   "小人很小、四角发白"的方板), 而原版 Android 图标本身就是一张整图(淡黄圆角方 + 小人 + 字条)。
+        //   这里直接把手绘的"整张圆角图标"当传统图标给所有密度, 不再设 Adaptive, 免得启动器再叠一层。
         LogIconKinds();
 
         var read = PlayerSettings.GetIconsForTargetGroup(BuildTargetGroup.Android);
