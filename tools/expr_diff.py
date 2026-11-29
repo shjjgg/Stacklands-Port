@@ -570,11 +570,12 @@ def main():
     ap.add_argument("--selfcheck", action="store_true", help="用修复前的 ringP 验证工具能报错")
     ap.add_argument("--const", action="store_true", help="同时做常量多重集审计")
     ap.add_argument("--tex", action="store_true", help="第 2 层：贴图输入约定对比")
+    ap.add_argument("--tex-bad", action="store_true", help="反证：把 w0 回退成 s0.a*inXY，应报 FAIL")
     ap.add_argument("--verbose", action="store_true")
     a = ap.parse_args()
 
     if a.tex:
-        return tex_main(a.verbose)
+        return tex_main(a.verbose, a.tex_bad)
 
     fail = 0
     for c in CASES:
@@ -669,8 +670,11 @@ def build_bg(seed):
     return art
 
 
-def run_tex_case(label, pairs, s0_glsl, s0_port, s1_glsl, s1_port, gfile, pfile, verbose=False):
+def run_tex_case(label, pairs, s0_glsl, s0_port, s1_glsl, s1_port, gfile, pfile, verbose=False, override=None):
     gt, pt = load_glsl(gfile), load_port(pfile)
+    if override:
+        for k, v in override.items():
+            pt[k] = v
     ev = Eval({})
     worst, at = 0.0, None
     rows = []
@@ -695,7 +699,7 @@ def run_tex_case(label, pairs, s0_glsl, s0_port, s1_glsl, s1_port, gfile, pfile,
     return ok, msg, rows, worst
 
 
-def tex_main(verbose):
+def tex_main(verbose, bad=False):
     gfile = "shader_extract/glsl_hifi/Custom__CardShaderTest__16_PS.glsl"
     pfile = "Assets/Shaders/Common/CardAlbedo.cginc"
     pairs = [("_399", "c2.x"), ("_400", "c2.y"), ("_401", "c2.z")]
@@ -711,10 +715,15 @@ def tex_main(verbose):
     print(("PASS " if ok1 else "FAIL ") + "A) 两边都喂原版约定(白底不透明)")
     print("      " + msg1)
 
-    ok2, msg2, _, w2 = run_tex_case("B) 原版喂约定A / 端口喂我们的透明底 PNG", pairs, art, our, art, art, gfile, pfile, verbose)
-    print(("FAIL " if not ok2 else "PASS ") + "B) 原版喂约定A / 端口喂透明底 PNG（预期分歧，量的是输入约定代价）")
-    print("      " + msg2)
-    print("      → 端口 v1.12 的 tone=lerp(1,r,a) 是为这种输入做的适配；上面的 Δ 就是适配之后仍残留的差。")
+    if bad:
+        print("B) 回退到 v1.13 的 w0=s0.a*inXY 做反证")
+        _, msg3, _, w3 = run_tex_case("bad", pairs, art, our, art, art, gfile, pfile, verbose, override={"w0": "s0.a * inXY"})
+        print(("FAIL " if w3 > 1e-4 else "PASS ") + "B') 回退版（应当 FAIL）")
+        print("      " + msg3)
+    else:
+        ok2, msg2, _, w2 = run_tex_case("B) 原版喂约定A / 端口喂我们的透明底 PNG", pairs, art, our, art, art, gfile, pfile, verbose)
+        print(("FAIL " if not ok2 else "PASS ") + "B) 原版喂约定A / 端口喂我们的透明底 PNG（同一算式、不同输入约定，必须同像素）")
+        print("      " + msg2)
     return 0
 
 
