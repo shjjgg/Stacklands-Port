@@ -43,7 +43,13 @@ float4 BoosterIcon(float2 rc)
                 float  circle = 1.0 - saturate((length(cp) - 0.400390625) / aaU);  // L261~267
                 float  lineW  = rain.a * _HasIcon;                                // L232/L297
                 float3 glow   = lerp(_Color.rgb, _Color2.rgb, circle);             // L279~284
-                float3 albedo = glow + _IconColor.rgb * lineW * 0.5;               // L318~320
+                // v1.15: 原版 _232 = t0.a * inRect 是**面板层权重**, 不是"没有面板"。
+                //   原版 t0 实际解码成 White(未绑定点默认白), 所以 a0=1、r0=1 →
+                //     _232 = inRect, _285 = 1 - r0*(1-inRect) = 0 → ink = _Color。
+                //   即: 插画矩形内铺一层 _Color(深藏青), 矩形外才是 glow(圆盘 _Color2 黑)。
+                //   上一版把 _232 置 0, 矩形外就露出 _Color2=纯黑, 与截图对比会差 0.217。
+                float3 base   = lerp(glow, _Color.rgb, inRect);
+                float3 albedo = base + _IconColor.rgb * lineW * 0.5;               // L318~320
                 float frame = saturate((ux - 0.11677685) / aaU) * saturate((0.88322314 - ux) / aaU)
                             * saturate((uy - 0.03)       / aaV) * saturate((0.97 - uy)        / aaV);
                 return albedo * frame;
