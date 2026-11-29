@@ -39,6 +39,8 @@ namespace StacklandsPort
         //   旧实现按 transform.parent 找叠卡, 但原版并不 reparent(只挪位置), 所以一条都没打。
         //   改用 GameCard.Parent/Child 关系, 从头卡往下走, 逐张打印: 位置/缩放/renderer 开关/bounds/
         //   材质槽/名字标签位置, 让"没画"和"画了但被盖住"一眼可分。
+        bool _camLogged;
+
         void Scan()
         {
             var cards = FindObjectsOfType<GameCard>(true);
@@ -58,6 +60,25 @@ namespace StacklandsPort
                   .Append(" 头卡=").Append(root.CardData != null ? root.CardData.Name : root.name);
                 PortLog.Write(sb.ToString());
 
+                if (!_camLogged)
+                {
+                    _camLogged = true;
+                    var cams = FindObjectsOfType<Camera>(true);
+                    for (int k = 0; k < cams.Length; k++)
+                    {
+                        var cam = cams[k];
+                        if (cam == null || cam.cullingMask == 0) continue;
+                        PortLog.Write(Tag + "相机 " + cam.name + " pos=" + cam.transform.position.ToString("F3")
+                            + " rot=" + cam.transform.eulerAngles.ToString("F1")
+                            + " ortho=" + cam.orthographic + " fov=" + cam.fieldOfView.ToString("F1")
+                            + " near=" + cam.nearClipPlane + " far=" + cam.farClipPlane
+                            + " mask=0x" + cam.cullingMask.ToString("X") + " depth=" + cam.depth);
+                    }
+                    var mr0 = root.GetComponentInChildren<MeshRenderer>(true);
+                    PortLog.Write(Tag + "图层 rootLayer=" + root.gameObject.layer
+                        + " rendererLayer=" + (mr0 != null ? mr0.gameObject.layer.ToString() : "?"));
+                }
+
                 var c = root;
                 for (int d = 0; d < 4 && c != null; d++)
                 {
@@ -66,7 +87,9 @@ namespace StacklandsPort
                         .Append(c.CardData != null ? c.CardData.Name : c.name)
                         .Append(" pos=").Append(c.transform.position.ToString("F3"))
                         .Append(" scale=").Append(c.transform.lossyScale.ToString("F3"))
-                        .Append(" child=").Append(c.Child != null ? "yes" : "no");
+                        .Append(" child=").Append(c.Child != null ? "yes" : "no")
+                        .Append(" rot=").Append(c.transform.eulerAngles.ToString("F1"))
+                        .Append(" upY=").Append(c.transform.up.y.ToString("F3"));
                     if (c.CardNameText != null)
                         line.Append(" nameY=").Append(c.CardNameText.transform.position.y.ToString("F3"))
                             .Append(" nameEn=").Append(c.CardNameText.enabled);

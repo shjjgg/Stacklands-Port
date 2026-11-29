@@ -159,6 +159,20 @@ namespace StacklandsPort
                     }
                     done++;
 
+                    // v1.28: 卡包封面到底由哪几个颜色决定 — 打印一次材质自身调色板
+                    {
+                        var sm = m.sharedMaterials[Mathf.Min(2, n - 1)];
+                        if (sm != null)
+                        {
+                            var c0 = sm.HasProperty("_Color") ? sm.GetColor("_Color") : Color.magenta;
+                            var c1 = sm.HasProperty("_Color2") ? sm.GetColor("_Color2") : Color.magenta;
+                            var ic = sm.HasProperty("_IconColor") ? sm.GetColor("_IconColor") : Color.magenta;
+                            var bc = sm.HasProperty("_BorderColor") ? sm.GetColor("_BorderColor") : Color.magenta;
+                            PortLog.Write(Tag + "颜色 " + bp.PackData.BoosterId + " " + sm.name
+                                + " _Color=" + c0 + " _Color2=" + c1 + " _IconColor=" + ic + " _BorderColor=" + bc);
+                        }
+                    }
+
                     int key = tex.GetInstanceID();
                     if (!_logged.ContainsKey(key))
                     {

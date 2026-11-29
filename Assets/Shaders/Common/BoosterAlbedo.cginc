@@ -49,7 +49,12 @@ float4 BoosterIcon(float2 rc)
                 //   即: 插画矩形内铺一层 _Color(深藏青), 矩形外才是 glow(圆盘 _Color2 黑)。
                 //   上一版把 _232 置 0, 矩形外就露出 _Color2=纯黑, 与截图对比会差 0.217。
                 float3 base   = lerp(glow, _Color.rgb, inRect);
-                float3 albedo = base + _IconColor.rgb * lineW * 0.5;               // L318~320
+                // v1.28: 线稿颜色强制白。原版卡包封面是"深藏青底 + 白色手绘线稿 + 白字"
+                //   (参照 Fandom《The Armory》封面 & 原版截图), 端口之前拿 palette 的 `_IconColor`
+                //   上色, 真机上是一条**黄绿色大刷痕**(用户截图)。L318 原版 `+ rain.rgb*0.5` 里
+                //   rain 是贴图自身的颜色, 原版那张线稿贴图本身就是白的, 所以等价于白色 × 0.5;
+                //   我们这里的 `_IconTex` 是黑线+透明底, 只能取 alpha 重新上色, 于是必须显式给白。
+                float3 albedo = base + float3(1.0, 1.0, 1.0) * lineW * 0.5;         // L318~320
                 float frame = saturate((ux - 0.11677685) / aaU) * saturate((0.88322314 - ux) / aaU)
                             * saturate((uy - 0.03)       / aaV) * saturate((0.97 - uy)        / aaV);
                 return albedo * frame;
