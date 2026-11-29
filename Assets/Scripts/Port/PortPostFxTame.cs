@@ -41,13 +41,21 @@ namespace StacklandsPort
                 // v0.88: 之前一启动就关, 正好把**开场工作室动画**(SokpopIntro 那套后处理)一起关掉,
                 // 真机表现就是"开场动画有时候卡没了 / 直接跳过"。改成: 先让开场跑完(20 秒静默期),
                 // 并且只在真正进入牌桌(WorldManager 有 CurrentBoard)之后才关, 菜单/过场期间一律保留。
-                yield return new WaitForSecondsRealtime(20f);
-                PortLog.Write(Tag + "20 秒静默期结束, 开始按牌桌状态收后处理");
-
-                for (int i = 0; i < 120; i++)
+                // v1.05: 不再干等 20 秒。真机截图实测整屏被压暗/去饱和到 0.78:
+                //   白纸 (252,244,205) -> (202,200,185)、场地 (180,231,180) -> (140,181,140),
+                //   黑位不动 -> 就是 PostProcessLayer 上 DeathPostProcessing(weight=1) + FocusVolume Vignette 在跑。
+                //   原版这两个 volume 只在死亡/聚焦过场里由脚本拉起来, 常态应为 0。
+                //   改成: 一进牌桌(WorldManager.CurrentBoard != null)就收, 200ms 一查, 不占开局。
+                for (int i = 0; i < 400; i++)
                 {
-                    if (DisableAll && CanKill()) Kill();
-                    if (i % 4 == 0) LogVolumes();
+                    if (DisableAll && CanKill()) { Kill(); ZeroVolumes(); break; }
+                    yield return new WaitForSecondsRealtime(0.2f);
+                }
+
+                for (int i = 0; i < 80; i++)
+                {
+                    if (DisableAll && CanKill()) { Kill(); ZeroVolumes(); }
+                    if (i % 5 == 0) LogVolumes();
                     yield return new WaitForSecondsRealtime(0.5f);
                 }
                 PortLog.Write(Tag + "盯梢结束, 最后状态 enabled=" + CountEnabled());
@@ -79,6 +87,23 @@ namespace StacklandsPort
                     if (l == null || !l.enabled) continue;
                     l.enabled = false;
                     PortLog.Write(Tag + "关闭 PostProcessLayer@" + l.name + " (相机 " + (l.GetComponent<Camera>() != null ? l.GetComponent<Camera>().name : "?") + ")");
+                }
+            }
+
+            // 原版常态: Death/Focus 两个 volume 的 weight 由脚本按剧情拉起, 启动即 1 是移植侧的残留。
+            static void ZeroVolumes()
+            {
+                foreach (var v in Object.FindObjectsOfType<PostProcessVolume>())
+                {
+                    if (v == null) continue;
+                    string prof = "";
+                    try { if (v.sharedProfile != null) prof = v.sharedProfile.name; } catch { }
+                    if (prof.IndexOf("Death", System.StringComparison.Ordinal) < 0 &&
+                        prof.IndexOf("Focus", System.StringComparison.Ordinal) < 0) continue;
+                    if (v.weight <= 0f) continue;
+                    float old = v.weight;
+                    v.weight = 0f;
+                    PortLog.Write(Tag + "volume " + v.name + " weight " + old + "->0 " + prof);
                 }
             }
 

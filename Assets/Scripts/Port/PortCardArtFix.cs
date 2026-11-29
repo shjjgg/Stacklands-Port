@@ -94,8 +94,17 @@ namespace StacklandsPort
                 if (!seen.Contains(key) && seen.Count < 12)
                 {
                     seen.Add(key);
+                    string extra = "";
+                    if (sh != null && sh.name.StartsWith("Custom/Floor"))
+                    {
+                        // v1.05 取证: 板内/板外的分界由 _Rect(halfExt) + _WorldSizeIncrease 决定,
+                        // 这两个值不对, 黑边环就永远不出现(截图里"卡场没有边框")。
+                        extra = " _Rect=" + m.GetVector("_Rect") +
+                                " wsi=" + m.GetFloat("_WorldSizeIncrease") +
+                                " _EdgeThickness=" + m.GetFloat("_EdgeThickness");
+                    }
                     PortLog.Write(Tag + "meshmat " + key + " renderer=" + r.name +
-                                  " supported=" + (sh != null && sh.isSupported));
+                                  " supported=" + (sh != null && sh.isSupported) + extra);
                 }
             }
             PortLog.Write(Tag + "meshmat distinct=" + seen.Count);
