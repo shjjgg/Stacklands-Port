@@ -100,7 +100,7 @@ struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float2 uv:TEXCOOR
             #pragma multi_compile __ FOG_LINEAR FOG_EXP FOG_EXP2 DIRECTIONAL LIGHTPROBE_SH DYNAMICLIGHTMAP_ON LIGHTMAP_ON LIGHTMAP_SHADOW_MIXING DIRLIGHTMAP_COMBINED VERTEXLIGHT_ON POINT SPOT POINT_COOKIE DIRECTIONAL_COOKIE EDITOR_VISUALIZATION SHADOWS_SHADOWMASK SHADOWS_SCREEN SHADOWS_DEPTH SHADOWS_CUBE UNITY_HDR_ON
 
             float4 _Color; float4 _Color2; float _Foil; float4 _IconColor;
-            sampler2D _MainTex; float4 _IconUV; float _HasIcon; sampler2D _IconTex;
+            sampler2D _MainTex; float4 _IconUV; float _HasIcon; sampler2D _IconTex; sampler2D _RainbowTex;
             float _Glossiness; float _Metallic; float _SparkleIntensity;
             float4 _SmallCirclePosition; float _SmallCircleSize; float4 _BorderColor;
 
