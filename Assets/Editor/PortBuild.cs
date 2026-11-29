@@ -34,7 +34,7 @@ public static class PortBuild
     // 移植包使用独立包名, 不冒充官方包; 可由 BUNDLE_IDENTIFIER 覆盖。
     private const string DefaultBundleIdentifier = "com.sokpop.stacklands.port";
     private const int DefaultMinSdkVersion = 26;
-    private const string PortVersionName = "1.24";
+    private const string PortVersionName = "1.25";
 
     // 原版场景: Assets/SokpopIntro/IntroScene.unity → Assets/Scenes/SampleScene.unity
     private static readonly string[] RequiredScenes =
@@ -395,8 +395,10 @@ public static class PortBuild
                 var slots = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
                 for (int i = 0; i < slots.Length; i++)
                 {
+                    // v1.25: 槽位顺序是 [0]=Background, [1]=Foreground —— v1.24 按"0=前景"塞反了,
+                    //   结果背景槽拿到透明图形、前景槽拿到不透明米色块, 整个图标被米色盖死。
                     var tex2 = new Texture2D[slots[i].maxLayerCount];
-                    for (int l = 0; l < tex2.Length; l++) tex2[l] = (l == 0) ? fg : bg;   // 0=前景, 1=背景
+                    for (int l = 0; l < tex2.Length; l++) tex2[l] = (l == 0) ? bg : fg;
                     slots[i].SetTextures(tex2);
                 }
                 PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, slots);
