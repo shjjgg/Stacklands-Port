@@ -87,22 +87,15 @@ namespace StacklandsPort
                     var tex = sp.texture;
                     if (tex == null) { NoteSkip(bp, "sprite无贴图"); continue; }
 
-                    // v0.84: PC 原版是直接按 0..1 采这张精灵自己的贴图(见 16_PS/08_PS 的 _259/_204),
-                    // 并不做 sprite 裁切。只有真正被打进图集(packed=true)时才需要换算矩形,
-                    // 否则会把独立贴图放大到矩形里 → 图标偏大/偏移。日志里 packed=False 全是独立图, 走 0..1。
-                    Vector4 uv;
-                    Rect r = sp.packed ? sp.textureRect : sp.rect;   // 仅用于日志
-                    if (sp.packed)
-                    {
-                        if (r.width <= 0f || r.height <= 0f) continue;
-                        uv = new Vector4(r.width / tex.width, r.height / tex.height,
-                                         r.x / tex.width, r.y / tex.height);
-                    }
-                    else
-                    {
-                        uv = new Vector4(1f, 1f, 0f, 0f);
-                    }
-
+                    // v1.04: 判定改用"矩形是否小于整张贴图", 不能只看 packed。
+                    // 实测 sprite.packed=False 但 texture=1024x1024、rect=210,167 671x711 ——
+                    // 图集标记不可靠, 只看 packed 会把整张图集塞进卡面方块(就是截图里的灰/黑方块)。
+                    Rect r = sp.textureRect;
+                    if (r.width <= 0f || r.height <= 0f) r = sp.rect;
+                    bool subRect = r.width < tex.width - 1f || r.height < tex.height - 1f;
+                    Vector4 uv = subRect
+                        ? new Vector4(r.width / tex.width, r.height / tex.height, r.x / tex.width, r.y / tex.height)
+                        : new Vector4(1f, 1f, 0f, 0f);
 
                     // v0.90: 原版卡包图标是重复采样(08_PS L198~L204), 贴图必须 Repeat。
                     // 这张图是 Sprite 资产, 默认 Clamp —— 不改的话 uv 超过 1 会被夹住, 又变回"一整张拉满"。
