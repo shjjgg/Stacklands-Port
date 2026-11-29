@@ -1,0 +1,56 @@
+shader,t,count,anchors,coords,port_property,evidence,verified
+Custom/ArrowSdfShader,t0,4,other,"vec2(_302, _303 | vec2(_424, _425 | vec2(dp3_f32(_413, _413 | vec2(dp3_f32(_417, _417",,,0
+Custom/ArrowSdfShader,t1,1,other,"vec2(dp3_f32(_434, _434",,,0
+Custom/BoosterShader,t0,13,other,"vec2(_138, _139 | vec2(_160, _161 | vec2(_184, _185 | vec2(_188, _189 | vec2(_203, _204 | vec2(_204, _205 | vec2(_206, _207 | vec2(_207, _208 | vec2(_208, _209 | vec2(_223, _224 | vec2(_227, _228",_MainTex,"Booster2._MainTex=Default-Checker-Gray; t0 用多组直采坐标供 pack 掩码/底色, 与 08_PS L217~L232 的 inRect/masked 链一致",1
+Custom/BoosterShader,t1,13,warp-uv,"vec2(_218, fma(cos(_219 | vec2(_229, fma(cos(_230 | vec2(_233, fma(cos(_234 | vec2(_238, fma(cos(_239 | vec2(_248, fma(cos(_249 | vec2(_249, fma(cos(_250 | vec2(_251, fma(cos(_252 | vec2(_252, fma(cos",_IconTex,"Boosterpack.Update() 每帧 SetTexture(""_IconTex"", PackData.Icon.texture); t1 是唯一带 5.0*viewDir 位移 + sin/cos 扭曲的采样, 对应 L318 的 +0.5*rain 插画项",1
+Custom/BoosterShader,t2,6,other,"vec2(_331, _332 | vec2(_456, _457 | vec2(_467, _468 | vec2(_471, _472 | vec2(dp3_f32(_441, _441 | vec2(dp3_f32(_445, _445",,,0
+Custom/BoosterShader,t3,1,other,"vec2(dp3_f32(_465, _465",,,0
+Custom/BoosterShaderTop,t0,13,other,"vec2(_100, _101 | vec2(_137, _138 | vec2(_162, _163 | vec2(_165, _166 | vec2(_180, _181 | vec2(_182, _183 | vec2(_183, _184 | vec2(_184, _185 | vec2(_186, _187 | vec2(_201, _202 | vec2(_205, _206",_MainTex,"与 BoosterShader 同族; Top 08_PS 的 _222=_213*cb0._m6, _213 由 t0 采出",1
+Custom/BoosterShaderTop,t1,13,warp-uv,"vec2(_209, fma(cos(_210 | vec2(_210, fma(cos(_211 | vec2(_221, fma(cos(_222 | vec2(_224, fma(cos(_225 | vec2(_239, fma(cos(_240 | vec2(_241, fma(cos(_242 | vec2(_242, fma(cos(_243 | vec2(_243, fma(cos",_IconTex,Top 08_PS 的 _291 = 0.5*t1.rgb + 圆点混合; 卡包封面插画只可能来自 _IconTex(PackData.Icon),1
+Custom/BoosterShaderTop,t2,6,other,"vec2(_303, _304 | vec2(_429, _430 | vec2(_441, _442 | vec2(_445, _446 | vec2(dp3_f32(_414, _414 | vec2(dp3_f32(_418, _418",,,0
+Custom/BoosterShaderTop,t3,1,other,"vec2(dp3_f32(_438, _438",,,0
+Custom/CardBackShader,t0,29,plain-texcoord,"vec2(TEXCOORD.x, TEXCOORD.y",,,0
+Custom/CardBackShader,t1,16,other,"vec2(_211, _212 | vec2(_328, _329 | vec2(_336, _337 | vec2(_348, _349 | vec2(_352, _353 | vec2(_356, _357 | vec2(_372, _373 | vec2(_438, _439 | vec2(_542, _543 | vec2(dp3_f32(_321, _321 | vec2(dp3_f32",,,0
+Custom/CardBackShader,t2,4,other,"vec2(_230, _231 | vec2(dp3_f32(_345, _345 | vec2(dp3_f32(_447, _447 | vec2(dp3_f32(_551, _551",,,0
+Custom/CardShaderTest,t0,21,other,_178 | _213 | _217 | _240 | _243 | _258 | _259 | _261 | _262 | _263 | _276 | _277 | _281 | _294,_IconTex,"GameCard.SetColors() 只 SetTexture(""_IconTex"", IconRenderer.sprite.texture); CardFront 的 _MainTex 序列化为 None 且无代码写入 => 若 t0 是 _MainTex 则卡面必然整面白; 且 t0 同时提供 r(纸色权重) 与 a(方形遮罩), 与图标贴图特征一致",1
+Custom/CardShaderTest,t1,21,other,_178 | _213 | _217 | _240 | _243 | _258 | _259 | _261 | _262 | _263 | _276 | _277 | _281 | _294,_SecondaryTex,"只有 ResourceChest/FoodWarehouse/ResourceMagnet 会 SetTexture(_SecondaryTex); 08_PS 里 t1 仅在 _388(=_HasSecondaryIcon==0 && _IsChest==0) 为假时混入, 与 _HasSecondaryIcon 门控一致",1
+Custom/CardShaderTest,t2,21,warp-uv,"vec2(_229, fma(cos(_230 | vec2(_264, fma(cos(_265 | vec2(_268, fma(cos(_269 | vec2(_278, fma(cos(_279 | vec2(_281, fma(cos(_282 | vec2(_296, fma(cos(_297 | vec2(_297, fma(cos(_298 | vec2(_299, fma(cos",_RainbowTex,"CardFront._RainbowTex=FoilTexture; t2 是所有采样里唯一带 sin/cos 0.02 扭曲的坐标, 对应彩虹箔扭曲采样",1
+Custom/CardShaderTest,t3,21,other,"vec2(_254 ? _381 : _127, _254 ? _382 : _134 | vec2(_289 ? _416 : _162, _289 ? _417 : _169 | vec2(_293 ? _420 : _166, _293 ? _421 : _173 | vec2(_303 ? _430 : _189, _303 ? _431 : _196 | vec2(_306 ? _433",,,0
+Custom/CardShaderTest,t4,8,other,"vec2(_519, _520 | vec2(_644, _645 | vec2(_654, _655 | vec2(_658, _659 | vec2(_678, _679 | vec2(dp3_f32(_629, _629 | vec2(dp3_f32(_633, _633",_DamagedTex,"CardFront._DamagedTex=damaged_card; t4 坐标含 0.189999(描边半径) 与 ddx/ddy AA, 对应破损描边层",1
+Custom/CardShaderTest,t5,1,other,"vec2(dp3_f32(_653, _653",_DamagedTex,"与 t4 同一句法(探针/描边变体), 归并到 damaged_card",1
+Custom/ConflictOutlineSdfShader,t0,4,other,"vec2(_247, _248 | vec2(_369, _370 | vec2(dp3_f32(_358, _358 | vec2(dp3_f32(_362, _362",,,0
+Custom/ConflictOutlineSdfShader,t1,1,other,"vec2(dp3_f32(_379, _379",,,0
+Custom/ConveyorArrowShader,t0,4,other,"vec2(_290, _291 | vec2(_412, _413 | vec2(dp3_f32(_401, _401 | vec2(dp3_f32(_405, _405",,,0
+Custom/ConveyorArrowShader,t1,1,other,"vec2(dp3_f32(_422, _422",,,0
+Custom/EnergyCableShader,t0,4,other,"vec2(_402, _403 | vec2(_522, _523 | vec2(dp3_f32(_512, _512 | vec2(dp3_f32(_516, _516",,,0
+Custom/EnergyCableShader,t1,1,other,"vec2(dp3_f32(_532, _532",,,0
+Custom/FloorShader,t0,9,other,"vec2(_149, _150 | vec2(_150, _151 | vec2(_151, _152 | vec2(_152, _153 | vec2(_155, _156 | vec2(_172, _173",_MainTex,"MainBoard._MainTex=None(shader 默认 white), t0 用 uv 直采, 对应主 pass 末尾 albedo*=lerp(1,mainTex,0.25)",1
+Custom/FloorShader,t1,6,other,"vec2(_340, _341 | vec2(_451, _452 | vec2(_471, _472 | vec2(dp3_f32(_435, _435 | vec2(dp3_f32(_439, _439",_OffsetTex,"MainBoard._OffsetTex=None; t1 坐标是另一组 uv 直采(vec2(_340,_341) 等), 对应地面偏移图案项",1
+Custom/FloorShader,t2,1,other,"vec2(dp3_f32(_460, _460",,,0
+Custom/FloorShaderForest,t0,9,other,"vec2(_144, _145 | vec2(_145, _146 | vec2(_146, _147 | vec2(_147, _148 | vec2(_150, _151 | vec2(_167, _168",,,0
+Custom/FloorShaderForest,t1,6,other,"vec2(_287, _288 | vec2(_398, _399 | vec2(_418, _419 | vec2(dp3_f32(_382, _382 | vec2(dp3_f32(_386, _386",,,0
+Custom/FloorShaderForest,t2,1,other,"vec2(dp3_f32(_407, _407",,,0
+Custom/FloorShaderIsland,t0,9,other,"vec2(fma(cb1._m0.x, 0.20000000298023223876953125, _212 | vec2(fma(cb1.m.x, 0.20000000298023223876953125, _191 | vec2(fma(cb1.m.x, 0.20000000298023223876953125, _192 | vec2(fma(cb1.m.x, 0.2000000029802",,,0
+Custom/FloorShaderIsland,t1,6,other,"vec2(_413, _414 | vec2(_523, _524 | vec2(_538, _539 | vec2(dp3_f32(_508, _508 | vec2(dp3_f32(_512, _512",,,0
+Custom/FloorShaderIsland,t2,1,other,"vec2(dp3_f32(_532, _532",,,0
+Custom/GenericCardShader,t0,8,other,"vec2(_226, _227 | vec2(_352, _353 | vec2(_363, _364 | vec2(_367, _368 | vec2(_387, _388 | vec2(dp3_f32(_337, _337 | vec2(dp3_f32(_341, _341",,,0
+Custom/GenericCardShader,t1,1,other,"vec2(dp3_f32(_362, _362",,,0
+Custom/GridShader,t0,4,other,"vec2(_224, _225 | vec2(_349, _350 | vec2(dp3_f32(_334, _334 | vec2(dp3_f32(_338, _338",,,0
+Custom/GridShader,t1,1,other,"vec2(dp3_f32(_359, _359",,,0
+Custom/SewerPipeShader,t0,4,other,"vec2(_331, _332 | vec2(_450, _451 | vec2(dp3_f32(_440, _440 | vec2(dp3_f32(_444, _444",,,0
+Custom/SewerPipeShader,t1,1,other,"vec2(dp3_f32(_460, _460",,,0
+Custom/SpiritImageEffect,t0,1,plain-texcoord,"vec2(_52, fma(_55, 0.001000000047497451305389404296875, TEXCOORD.y",,,0
+Custom/SpiritTransitionEffect,t0,4,plain-texcoord,"vec2(TEXCOORD.x, TEXCOORD.y | vec2(fma(cb0._m2.x, 0.0023847599513828754425048828125, TEXCOORD.x | vec2(fma(cb0._m2.x, 0.007899922318756580352783203125, TEXCOORD.x | vec2(fma(cb0._m2.x, 0.0099999997764",,,0
+Custom/StatusBar,t0,6,other,"vec2(_282, _283 | vec2(_406, _407 | vec2(_416, _417 | vec2(_420, _421 | vec2(dp3_f32(_391, _391 | vec2(dp3_f32(_395, _395",,,0
+Custom/StatusBar,t1,1,other,"vec2(dp3_f32(_416, _416",,,0
+Custom/SuperSampled_Texture,t0,1,plain-texcoord,"vec2(TEXCOORD.x, TEXCOORD.y",,,0
+Custom/TransportArrowMainlandShader,t0,4,other,"vec2(_363, _364 | vec2(_483, _484 | vec2(dp3_f32(_473, _473 | vec2(dp3_f32(_477, _477",,,0
+Custom/TransportArrowMainlandShader,t1,1,other,"vec2(dp3_f32(_493, _493",,,0
+Custom/TransportArrowShader,t0,4,other,"vec2(_352, _353 | vec2(_472, _473 | vec2(dp3_f32(_462, _462 | vec2(dp3_f32(_466, _466",,,0
+Custom/TransportArrowShader,t1,1,other,"vec2(dp3_f32(_482, _482",,,0
+Postprocess/SokpopIntro,t0,1,other,"vec2(_74, _75",,,0
+Sprites/BackgroundShader,t0,1,plain-texcoord,"vec2(fma(_47, 0.0199999995529651641845703125, TEXCOORD.x",,,0
+Sprites/CombatCircleSpriteShader2,t0,2,plain-texcoord,"vec2(TEXCOORD.x, TEXCOORD.y",,,0
+Sprites/SpriteOnTop,t0,2,plain-texcoord,"vec2(TEXCOORD.x, TEXCOORD.y",,,0
+Sprites/StatusEffectSpriteShader,t0,2,plain-texcoord,"vec2(TEXCOORD.x, TEXCOORD.y",,,0
+Transition/Cities,t0,2,plain-texcoord,"vec2(fma(TEXCOORD.x, 0.20000000298023223876953125, _92 | vec2(fma(cb1._m0.x, 0.20000000298023223876953125, _105",,,0

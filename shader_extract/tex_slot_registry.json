@@ -1,0 +1,21 @@
+{
+  "Custom/CardShaderTest": {
+    "t0": {"property": "_IconTex", "evidence": "GameCard.SetColors() 只 SetTexture(\"_IconTex\", IconRenderer.sprite.texture); CardFront 的 _MainTex 序列化为 None 且无代码写入 => 若 t0 是 _MainTex 则卡面必然整面白; 且 t0 同时提供 r(纸色权重) 与 a(方形遮罩), 与图标贴图特征一致"},
+    "t1": {"property": "_SecondaryTex", "evidence": "只有 ResourceChest/FoodWarehouse/ResourceMagnet 会 SetTexture(_SecondaryTex); 08_PS 里 t1 仅在 _388(=_HasSecondaryIcon==0 && _IsChest==0) 为假时混入, 与 _HasSecondaryIcon 门控一致"},
+    "t2": {"property": "_RainbowTex", "evidence": "CardFront._RainbowTex=FoilTexture; t2 是所有采样里唯一带 sin/cos 0.02 扭曲的坐标, 对应彩虹箔扭曲采样"},
+    "t4": {"property": "_DamagedTex", "evidence": "CardFront._DamagedTex=damaged_card; t4 坐标含 0.189999(描边半径) 与 ddx/ddy AA, 对应破损描边层"},
+    "t5": {"property": "_DamagedTex", "evidence": "与 t4 同一句法(探针/描边变体), 归并到 damaged_card"}
+  },
+  "Custom/BoosterShader": {
+    "t0": {"property": "_MainTex", "evidence": "Booster2._MainTex=Default-Checker-Gray; t0 用多组直采坐标供 pack 掩码/底色, 与 08_PS L217~L232 的 inRect/masked 链一致"},
+    "t1": {"property": "_IconTex", "evidence": "Boosterpack.Update() 每帧 SetTexture(\"_IconTex\", PackData.Icon.texture); t1 是唯一带 5.0*viewDir 位移 + sin/cos 扭曲的采样, 对应 L318 的 +0.5*rain 插画项"}
+  },
+  "Custom/BoosterShaderTop": {
+    "t0": {"property": "_MainTex", "evidence": "与 BoosterShader 同族; Top 08_PS 的 _222=_213*cb0._m6, _213 由 t0 采出"},
+    "t1": {"property": "_IconTex", "evidence": "Top 08_PS 的 _291 = 0.5*t1.rgb + 圆点混合; 卡包封面插画只可能来自 _IconTex(PackData.Icon)"}
+  },
+  "Custom/FloorShader": {
+    "t0": {"property": "_MainTex", "evidence": "MainBoard._MainTex=None(shader 默认 white), t0 用 uv 直采, 对应主 pass 末尾 albedo*=lerp(1,mainTex,0.25)"},
+    "t1": {"property": "_OffsetTex", "evidence": "MainBoard._OffsetTex=None; t1 坐标是另一组 uv 直采(vec2(_340,_341) 等), 对应地面偏移图案项"}
+  }
+}

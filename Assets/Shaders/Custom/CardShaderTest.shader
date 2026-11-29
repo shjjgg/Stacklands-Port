@@ -121,7 +121,7 @@ Shader "Custom/CardShaderTest"
             float _Foil; float _Damaged; float _ShineStrength; float _SparkleIntensity;
             float _HasSecondaryIcon; float _IsChest; float _HasOutputDir;
             float _FlipIcon; float4 _IconUV;
-            sampler2D _MainTex; sampler2D _IconTex; sampler2D _RainbowTex; sampler2D _DamagedTex;
+            sampler2D _MainTex; sampler2D _IconTex; sampler2D _SecondaryTex; sampler2D _RainbowTex; sampler2D _DamagedTex;
             float _Glossiness; float _Metallic;
 
             #include "../Common/CardAlbedo.cginc"
