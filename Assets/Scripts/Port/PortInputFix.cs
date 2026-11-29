@@ -121,18 +121,15 @@ namespace StacklandsPort
             if (log) PortLog.Write(Tag + "触摸命中区扩展 " + padded + " 个 Graphic, 拖拽阈值 " + es.pixelDragThreshold + "px");
         }
 
-        static PropertyInfo _padProp;
         static bool PadGraphic(Graphic g, float pad)
         {
             if (g == null) return false;
             try
             {
-                if (_padProp == null) _padProp = typeof(Graphic).GetProperty("raycastPadding");
-                if (_padProp == null) return false;
-                var cur = (Vector4)_padProp.GetValue(g);
-                // 不叠加, 取更宽的一份
-                _padProp.SetValue(g, new Vector4(Mathf.Min(cur.x, -pad), Mathf.Min(cur.y, -pad),
-                                                  Mathf.Min(cur.z, -pad), Mathf.Min(cur.w, -pad)));
+                // 直接改命中矩形(v1.03: 反射拿不到 raycastPadding 属性, 之前一直 0 个生效)
+                var cur = g.raycastPadding;
+                g.raycastPadding = new Vector4(Mathf.Min(cur.x, -pad), Mathf.Min(cur.y, -pad),
+                                               Mathf.Min(cur.z, -pad), Mathf.Min(cur.w, -pad));
                 return true;
             }
             catch { return false; }
