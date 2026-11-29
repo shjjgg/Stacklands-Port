@@ -225,7 +225,33 @@ namespace StacklandsPort
                 else if (!m.shader.isSupported) { PortLog.Write(Tag + "shader 不被支持: " + m.shader.name + " (mat=" + m.name + ")"); bad++; }
                 if (bad >= 30) break;
             }
-            PortLog.Write(Tag + "bad materials=" + bad);
+            // v1.06: 空名材质的那个 Hidden/InternalErrorShader 找不到归属, 这里补一轮"渲染器→材质→shader"反查。
+            int badR = 0;
+            foreach (var r in Object.FindObjectsOfType<Renderer>())
+            {
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var mm = mats[i];
+                    if (mm == null) { PortLog.Write(Tag + "坏渲染器 " + Path(r.transform) + " 槽" + i + " mat=null"); badR++; break; }
+                    if (mm.shader == null || !mm.shader.isSupported)
+                    {
+                        PortLog.Write(Tag + "坏渲染器 " + Path(r.transform) + " 槽" + i +
+                                      " mat='" + mm.name + "' shader='" + (mm.shader != null ? mm.shader.name : "null") + "'");
+                        badR++; break;
+                    }
+                }
+                if (badR >= 20) break;
+            }
+            PortLog.Write(Tag + "bad materials=" + bad + " badRenderers=" + badR);
+        }
+
+        static string Path(Transform t)
+        {
+            string s = t.name;
+            while (t.parent != null) { t = t.parent; s = t.name + "/" + s; }
+            return s;
         }
     }
 }

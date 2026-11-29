@@ -97,11 +97,14 @@ namespace StacklandsPort
                     string extra = "";
                     if (sh != null && sh.name.StartsWith("Custom/Floor"))
                     {
-                        // v1.05 取证: 板内/板外的分界由 _Rect(halfExt) + _WorldSizeIncrease 决定,
-                        // 这两个值不对, 黑边环就永远不出现(截图里"卡场没有边框")。
-                        extra = " _Rect=" + m.GetVector("_Rect") +
-                                " wsi=" + m.GetFloat("_WorldSizeIncrease") +
-                                " _EdgeThickness=" + m.GetFloat("_EdgeThickness");
+                        // v1.06: _WorldSizeIncrease 只声明在 shader 里、不在 Properties 里, GetFloat 会抛
+                        //   "doesn't have a float or range property"(v1.05 日志里 7 条就是这个), 改读全局。
+                        //   _Rect 在 PC 材质里按 Color 序列化, GetVector 拿不到时按 Color 读。
+                        Vector4 rc = new Vector4(float.NaN, 0, 0, 0);
+                        try { if (m.HasProperty("_Rect")) rc = m.GetVector("_Rect"); else rc = m.GetColor("_Rect"); } catch { }
+                        extra = " _Rect=" + rc.x.ToString("F3") + "," + rc.y.ToString("F3") + "," +
+                                rc.z.ToString("F3") + "," + rc.w.ToString("F3") +
+                                " wsi=" + Shader.GetGlobalFloat("_WorldSizeIncrease").ToString("F3");
                     }
                     PortLog.Write(Tag + "meshmat " + key + " renderer=" + r.name +
                                   " supported=" + (sh != null && sh.isSupported) + extra);
