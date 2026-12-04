@@ -116,8 +116,14 @@ namespace StacklandsPort
         {
             if (_gs == null || _parent == null || _sr == null) { Resolve(); if (_sr == null) { PortLog.Write(Tag + when + " 没有 ScrollRect"); return; } }
 
-            var content = _sr.content != null ? _sr.content : _parent;
+            // v1.40 日志里 Scroll View 报"子项=0"但 IdeaParent 下有 label —— 说明 ScrollRect.content
+            // 可能指向另一个人造空节点。谁真有子项就认谁, 两个都打出来。
+            var rd = _sr.content;
+            var content = rd;
+            if (content == null || (content.childCount == 0 && _parent != null && _parent.childCount > 0)) content = _parent;
             var vp = _sr.viewport;
+            if (rd != null && rd != content)
+                PortLog.Write(Tag + when + " content 换用 " + content.name + " (ScrollRect.content=" + rd.name + " 子项=" + rd.childCount + ")");
 
             // 1. 自底向上重建: 每个 label 先重建自己(含其展开的子项), 再重建 content
             for (int i = 0; i < content.childCount; i++)
