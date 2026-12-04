@@ -403,6 +403,149 @@ namespace StacklandsPort
 
             // v1.40 阴影/渲染路径归因(见 ShadowProbe 注释)
             yield return ShadowProbe(cam, rds[rds.Count - 1], rds[0]);
+
+            // v1.41 换问法: 不依赖材质槽, 直接问"谁盖住了那个点"(见 WhoCovers 注释)
+            yield return WhoCovers(cam, rds);
+        }
+
+        // v1.39/v1.40 把"颜色 pass 越界 / 阴影 / Deferred / depth bias"全排掉了, 但"关掉前卡
+        // renderer 条带就复活"依旧成立。这一轮换两个不依赖材质槽的问法:
+        //   A) 全场景反查: 上沿+0.06 那个点被哪些 renderer 的 AABB 覆盖 —— 逐个关掉, 谁一关
+        //      颜色就变, 谁才是遮挡者。范围从前卡子树扩到整个场景(不再假设遮挡者在叠卡里)。
+        //   B) ZTest Always 洋红: 前卡三个槽位换成"永远过深度测试 + 最后绘制"的洋红。
+        //      洋红出现在上沿之上 = 几何真越界; 不出现 = 覆盖纯粹由深度造成。
+        // 用户 v1.41 的补充: "放大缩小时渲染一闪, 不是完全隐藏" —— 这是两个面深度互相打架的
+        //   典型症状(z-fight / 绘制顺序不稳定), 所以这次同时把每个候选的 renderQueue 打出来。
+        // 取证有代价(每个候选一次全场景 Render), 每次会话只跑 2 条链, 候选封顶 10 个。
+        static int _wcChains;
+
+        IEnumerator WhoCovers(Camera cam, List<Renderer> rds)
+        {
+            if (rds == null || rds.Count < 2 || _wcChains >= 2) yield break;
+            _wcChains++;
+            string err = null;
+            var front = rds[rds.Count - 1];
+            var baseRd = rds[0];
+            float x0 = baseRd.bounds.center.x, y0 = baseRd.bounds.max.y + 0.002f;
+            float top = front.bounds.max.z;
+            Vector3 pA = new Vector3(x0, y0, top + 0.10f);
+            Vector3 pB = new Vector3(x0, y0, top + 0.06f);
+            Vector3 pC = new Vector3(x0, y0, top - 0.10f);
+
+            Texture2D tex = GrabFrame(cam, out err);
+            if (tex == null) { PortLog.Write(Tag + "盖主 基线取帧失败 " + err); yield break; }
+            Color a0 = Color.black, b0 = Color.black, c0 = Color.black;
+            try { a0 = Pick(tex, cam, pA); b0 = Pick(tex, cam, pB); c0 = Pick(tex, cam, pC); }
+            finally { UnityEngine.Object.Destroy(tex); }
+            PortLog.Write(Tag + "盖主 链长=" + rds.Count + " 上沿z=" + top.ToString("F3")
+                + " 基线 +0.10=" + FmtColor(a0) + " +0.06=" + FmtColor(b0) + " -0.10=" + FmtColor(c0));
+
+            var all = UnityEngine.Object.FindObjectsOfType<Renderer>();
+            var cand = new List<Renderer>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                var r = all[i];
+                if (r == null || !r.enabled) continue;
+                var b = r.bounds;
+                b.Expand(0.03f);
+                if (!b.Contains(pB)) continue;
+                cand.Add(r);
+            }
+            PortLog.Write(Tag + "盖主 候选=" + cand.Count + " 场景renderer=" + all.Length);
+
+            int dump = Mathf.Min(cand.Count, 10);
+            for (int i = 0; i < dump; i++)
+            {
+                var r = cand[i];
+                var mats = r.sharedMaterials;
+                var sb = new System.Text.StringBuilder();
+                for (int j = 0; j < mats.Length && j < 4; j++)
+                {
+                    if (mats[j] == null) { sb.Append(" null"); continue; }
+                    var sh = mats[j].shader;
+                    sb.Append(' ').Append(sh != null ? sh.name : "?").Append("(q=").Append(mats[j].renderQueue).Append(')');
+                }
+                PortLog.Write(Tag + "盖主 候选[" + i + "] " + PathOf(r) + " order=" + r.sortingOrder
+                    + " z=" + r.bounds.min.z.ToString("F3") + "~" + r.bounds.max.z.ToString("F3")
+                    + " y=" + r.bounds.max.y.ToString("F3") + " 材=" + sb.ToString());
+            }
+
+            for (int i = 0; i < dump; i++)
+            {
+                var r = cand[i];
+                bool prev = r.enabled;
+                Texture2D t2 = null;
+                Color a1 = a0, b1 = b0, c1 = c0;
+                try { r.enabled = false; t2 = GrabFrame(cam, out err); }
+                finally { r.enabled = prev; }
+                if (t2 != null)
+                {
+                    try { a1 = Pick(t2, cam, pA); b1 = Pick(t2, cam, pB); c1 = Pick(t2, cam, pC); }
+                    finally { UnityEngine.Object.Destroy(t2); }
+                }
+                int d = Delta(a0, a1) + Delta(b0, b1) + Delta(c0, c1);
+                PortLog.Write(Tag + "盖主 关[" + i + "] " + PathOf(r)
+                    + " Δ=" + d + (d > 15 ? " ★" : "")
+                    + " +0.10=" + FmtColor(a0) + "→" + FmtColor(a1)
+                    + " +0.06=" + FmtColor(b0) + "→" + FmtColor(b1)
+                    + " -0.10=" + FmtColor(c0) + "→" + FmtColor(c1));
+            }
+
+            // B) ZTest Always + 最后绘制: 只要前卡几何碰到那个点, 洋红就必须出来
+            var orig = front.sharedMaterials;
+            var mag = MakeMagenta();
+            try
+            {
+                int zt = 0;
+                if (mag.HasProperty("_ZTest")) { zt = mag.GetInt("_ZTest"); mag.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always); }
+                mag.renderQueue = 3900;
+                var arr = new Material[orig.Length];
+                for (int j = 0; j < arr.Length; j++) arr[j] = mag;
+                Texture2D t3 = null;
+                try { front.sharedMaterials = arr; t3 = GrabFrame(cam, out err); }
+                finally { front.sharedMaterials = orig; }
+                if (t3 != null)
+                {
+                    try
+                    {
+                        PortLog.Write(Tag + "盖主 ZTestAlways 抓帧完毕 slots=" + orig.Length + " 原ZTest=" + zt + " q=" + mag.renderQueue);
+                        SampleAt(t3, cam, pA, "盖主 Always +0.10");
+                        SampleAt(t3, cam, pB, "盖主 Always +0.06");
+                        SampleAt(t3, cam, new Vector3(x0, y0, top + 0.02f), "盖主 Always +0.02");
+                        SampleAt(t3, cam, pC, "盖主 Always -0.10");
+                    }
+                    finally { UnityEngine.Object.Destroy(t3); }
+                }
+                else PortLog.Write(Tag + "盖主 ZTestAlways 取帧失败 " + err);
+            }
+            finally { UnityEngine.Object.Destroy(mag); }
+            PortLog.Write(Tag + "盖主 结束");
+        }
+
+        static Color Pick(Texture2D tex, Camera cam, Vector3 world)
+        {
+            if (tex == null || cam == null) return Color.black;
+            var vp = cam.WorldToViewportPoint(world);
+            if (vp.z <= 0f) return Color.black;
+            int x = Mathf.Clamp(Mathf.RoundToInt(vp.x * tex.width), 0, tex.width - 1);
+            int y = Mathf.Clamp(Mathf.RoundToInt(vp.y * tex.height), 0, tex.height - 1);
+            return tex.GetPixel(x, y);
+        }
+
+        static int Delta(Color p, Color q)
+        {
+            return Mathf.Abs(Mathf.RoundToInt((p.r - q.r) * 255f)) +
+                   Mathf.Abs(Mathf.RoundToInt((p.g - q.g) * 255f)) +
+                   Mathf.Abs(Mathf.RoundToInt((p.b - q.b) * 255f));
+        }
+
+        static string PathOf(Renderer r)
+        {
+            if (r == null) return "?";
+            Transform t = r.transform;
+            string s = t.name + "/" + r.GetType().Name;
+            for (int i = 0; i < 3 && t.parent != null; i++) { t = t.parent; s = t.name + "/" + s; }
+            return s;
         }
 
         // v1.40: v1.38 的剖面把结论逼到一个死角 ——
