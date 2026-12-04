@@ -114,7 +114,13 @@ namespace StacklandsPort
                 var t = typeof(GameCard).Assembly.GetType("InputController");
                 if (t == null) return;
                 var inst = t.GetProperty("instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                _ic = inst != null ? inst.GetValue(null) : null;
+                if (inst != null) _ic = inst.GetValue(null);
+                if (_ic == null)
+                {
+                    var fld = t.GetField("instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (fld != null) _ic = fld.GetValue(null);
+                }
+                if (_ic == null) PortLog.Write(Tag + "InputController 实例取不到(类型=" + t.FullName + ")");
                 _icCount = t.GetProperty("InputCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                 _icScheme = t.GetProperty("CurrentScheme", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                 _icSchemeIsTouch = t.GetProperty("CurrentSchemeIsTouch", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);

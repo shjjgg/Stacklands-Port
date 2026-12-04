@@ -110,6 +110,8 @@ namespace StacklandsPort
                         sb2.Append(Tag).Append("    R").Append(r).Append(" ").Append(mr.name)
                             .Append(" en=").Append(mr.enabled)
                             .Append(" y=").Append(mr.bounds.center.y.ToString("F3"))
+                            .Append(" c=").Append(FmtV3(mr.bounds.center))
+                            .Append(" lpos=").Append(FmtV3(mr.transform.position))
                             .Append(" size=").Append(mr.bounds.size.ToString("F3"))
                             .Append(" q=").Append(mr.material != null ? mr.material.renderQueue : -1)
                             .Append(" shadow=").Append(mr.shadowCastingMode)
@@ -133,6 +135,23 @@ namespace StacklandsPort
                             Color c2 = pb.GetColor("_Color2");
                             sb2.Append(" | m").Append(m).Append(" _Color.a=").Append(c0.a.ToString("F3"))
                                 .Append(" _Color2.a=").Append(c2.a.ToString("F3"));
+                            // v1.32: 只打 alpha 已经不够 —— 下层卡"看不见"如果是属性块与最前卡不同(底色/图标/破损),
+                            //   就会正好把纸面刷成背景色。这里把槽 2 的整套属性连贴图名一起记下来逐卡对比。
+                            if (m == 2)
+                            {
+                                sb2.Append(" C0=").Append(FmtColor(pb.GetColor("_Color")))
+                                    .Append(" C2=").Append(FmtColor(pb.GetColor("_Color2")))
+                                    .Append(" CI=").Append(FmtColor(pb.GetColor("_IconColor")))
+                                    .Append(" CB=").Append(FmtColor(pb.GetColor("_BorderColor")))
+                                    .Append(" uv=").Append(FmtVec(pb.GetVector("_IconUV")))
+                                    .Append(" foil=").Append(pb.GetFloat("_Foil").ToString("F2"))
+                                    .Append(" dmg=").Append(pb.GetFloat("_Damaged").ToString("F2"))
+                                    .Append(" hsec=").Append(pb.GetFloat("_HasSecondaryIcon").ToString("F2"))
+                                    .Append(" chest=").Append(pb.GetFloat("_IsChest").ToString("F2"))
+                                    .Append(" icon=").Append(TexName(pb, "_IconTex"))
+                                    .Append(" main=").Append(TexName(pb, "_MainTex"))
+                                    .Append(" sec=").Append(TexName(pb, "_SecondaryTex"));
+                            }
                         }
                         PortLog.Write(sb2.ToString());
                     }
@@ -215,6 +234,16 @@ namespace StacklandsPort
         {
             var b = mr.bounds;
             return new Vector3(b.center.x, b.max.y + 0.002f, b.max.z - insetFromTop);
+        }
+
+
+        static string FmtV3(Vector3 v) { return v.x.ToString("F2") + "," + v.y.ToString("F3") + "," + v.z.ToString("F2"); }
+        static string FmtColor(Color c) { return (Mathf.RoundToInt(c.r * 255f)) + "," + (Mathf.RoundToInt(c.g * 255f)) + "," + (Mathf.RoundToInt(c.b * 255f)); }
+        static string FmtVec(Vector4 v) { return v.x.ToString("F2") + "," + v.y.ToString("F2") + "," + v.z.ToString("F2") + "," + v.w.ToString("F2"); }
+        static string TexName(MaterialPropertyBlock pb, string prop)
+        {
+            var t = pb.GetTexture(prop);
+            return t == null ? "null" : t.name + "(" + t.width + "x" + t.height + ")";
         }
 
         IEnumerator ABTest(GameCard root)
@@ -304,6 +333,31 @@ namespace StacklandsPort
                     yield return new WaitForSecondsRealtime(1.5f);
                     lastMr.enabled = true;
                     PortLog.Write(Tag + "A/B 测试B 已还原");
+                }
+
+                // C: 把下层卡整体抬高 0.6 —— 抬高后纸面出现 ⇒ 是被最前卡遮挡(深度/覆盖);
+                //    仍然只有名字没有纸面 ⇒ 这些 renderer 根本没出像素(材质属性/剔除)。
+                yield return new WaitForSecondsRealtime(0.8f);
+                var liftedT = new List<Transform>();
+                var liftedP = new List<Vector3>();
+                var cc = root;
+                int kk = 0;
+                while (cc != null && cc.Child != null && kk < 6) { liftedT.Add(cc.transform); liftedP.Add(cc.transform.position); cc = cc.Child; kk++; }
+                if (liftedT.Count > 0 && liftedT.Count <= rds.Count)
+                {
+                    for (int i = 0; i < liftedT.Count; i++) liftedT[i].position = liftedP[i] + Vector3.up * 0.6f;
+                    PortLog.Write(Tag + "A/B 测试C 已把 " + liftedT.Count + " 张下层卡抬高 0.6");
+                    yield return new WaitForSecondsRealtime(0.4f);
+                    tex = GrabFrame(cam, out err);
+                    if (tex != null)
+                    {
+                        for (int i = 0; i < liftedT.Count; i++)
+                            SampleAt(tex, cam, BandPoint(rds[i], 0.045f), "抬高 卡" + i + " 条带");
+                        UnityEngine.Object.Destroy(tex);
+                    }
+                    else PortLog.Write(Tag + "PIX 抬高阶段取帧失败 " + err);
+                    for (int i = 0; i < liftedT.Count; i++) if (liftedT[i] != null) liftedT[i].position = liftedP[i];
+                    PortLog.Write(Tag + "A/B 测试C 已还原");
                 }
             }
             finally { StartCoroutine(ClearBusy()); }

@@ -37,7 +37,7 @@ public class TouchMouseBridge : MonoBehaviour
     private bool _dragging;
     private bool _longFired;
     private float _pinchPrev;
-    private bool _nativeChecked;
+    private int _probeFrames;
     private bool _nativeOk;
 
     private void Update()
@@ -46,38 +46,36 @@ public class TouchMouseBridge : MonoBehaviour
         var mouse = Mouse.current;
         if (ts == null || mouse == null) return;
 
-        // v1.31 触屏重写: 先判定"游戏自己的触摸链路是否真的看得见手指"。
-        //   原版 InputController 用 EnhancedTouch(Touch.activeTouches) 收触摸 ->
-        //   生成 UserInput -> 卡牌拖拽/相机平移/双指缩放全走这条路。
-        //   这套链路如果要靠我们合成鼠标才能跑, 那就是每个手指会同时产生
-        //   一个 MouseId 和一个 TouchId 两条 UserInput, InputCount 直接变 2,
-        //   GameCamera 把"单指"当成双指捏合 -> 画布拖不动, 长按还会被判成右键。
-        //   所以: 只要原生触摸看得见, 就彻底停手, 一条合成事件都不再发。
-        if (!_nativeChecked)
+        // v1.32 触屏重写修正: 判定必须发生在"手指正按着"的那一帧。
+        //   v1.31 在启动时(还没有任何手指)就去查 EnhancedTouch, 读到 0 便永久判成
+        //   "原生链路不可用", 于是虚拟鼠标继续注入 —— 单指依旧是两条输入。
+        if (!_nativeOk)
         {
-            int touching = 0;
-            try
+            int rawTouches = 0;
+            for (int i = 0; i < ts.touches.Count; i++) if (ts.touches[i].isInProgress) rawTouches++;
+            if (rawTouches > 0)
             {
-                var list = UnityEngine.InputSystem.EnhancedTouch.Touch.activeTouches;
-                touching = list.Count;
-            }
-            catch { touching = -1; }
-            if (touching >= 0)
-            {
-                _nativeChecked = true;
-                _nativeOk = touching > 0;
-                if (_nativeOk)
+                int enh = -1;
+                try { enh = UnityEngine.InputSystem.EnhancedTouch.Touch.activeTouches.Count; } catch { }
+                _probeFrames++;
+                if (enh > 0)
                 {
+                    _nativeOk = true;
                     ReleaseLeft();
-                    if (_rightDown) { _rightDown = false; }
+                    _rightDown = false;
                     InputSystem.QueueStateEvent(mouse, new MouseState { position = _lastPos, delta = Vector2.zero, buttons = 0 });
+                    try
+                    {
+                        StacklandsPort.PortLog.Write("[Touch] 原生触摸判定: EnhancedTouch=" + enh + " (raw=" + rawTouches
+                            + ", 第 " + _probeFrames + " 帧) → 原生链路接管, 停用虚拟鼠标(单指=1条输入)");
+                    }
+                    catch { }
                 }
-                try
+                else if (_probeFrames > 30)
                 {
-                    StacklandsPort.PortLog.Write("[Touch] 原生触摸判定: EnhancedTouch=" + touching
-                        + " → " + (_nativeOk ? "原生链路接管, 停用虚拟鼠标(单指=1条输入)" : "原生链路看不见手指, 继续用虚拟鼠标兜底"));
+                    try { StacklandsPort.PortLog.Write("[Touch] 原生触摸判定: 连续 " + _probeFrames + " 帧 EnhancedTouch=0(raw=" + rawTouches + ") → 继续用虚拟鼠标兜底"); } catch { }
+                    _probeFrames = -1000000; // 不再重复刷日志
                 }
-                catch { }
             }
         }
         if (_nativeOk) return;
