@@ -241,6 +241,11 @@ namespace StacklandsPort
                 var cam = Camera.main;
                 if (cam == null) yield break;
 
+                // 取样点必须在 renderer 还开着的时候算好: enabled=false 的 Renderer 取 bounds 会抛 NullReference
+                var bandPts = new List<Vector3>();
+                for (int i = 0; i < rds.Count; i++) bandPts.Add(BandPoint(rds[i], 0.045f));
+                var facePt = BandPoint(rds[rds.Count - 1], rds[rds.Count - 1].bounds.size.z * 0.5f - 0.02f);
+
                 string err;
                 var tex = GrabFrame(cam, out err);
                 if (err != null) PortLog.Write(Tag + "PIX 取帧失败 " + err);
@@ -248,8 +253,8 @@ namespace StacklandsPort
                 {
                     PortLog.Write(Tag + "PIX 基线 " + tex.width + "x" + tex.height + " 链上 " + rds.Count + " 张");
                     for (int i = 0; i < rds.Count; i++)
-                        SampleAt(tex, cam, BandPoint(rds[i], 0.045f), "基线 卡" + i + " 条带");
-                    SampleAt(tex, cam, BandPoint(rds[rds.Count - 1], rds[rds.Count - 1].bounds.size.z * 0.5f - 0.02f), "基线 最前卡 面心");
+                        SampleAt(tex, cam, bandPts[i], "基线 卡" + i + " 条带");
+                    SampleAt(tex, cam, facePt, "基线 最前卡 面心");
                     UnityEngine.Object.Destroy(tex);
                 }
 
@@ -266,7 +271,7 @@ namespace StacklandsPort
                 if (tex != null)
                 {
                     for (int i = 0; i < rds.Count; i++)
-                        SampleAt(tex, cam, BandPoint(rds[i], 0.045f), "洋红 卡" + i + " 条带");
+                        SampleAt(tex, cam, bandPts[i], "洋红 卡" + i + " 条带");
                     UnityEngine.Object.Destroy(tex);
                 }
                 else PortLog.Write(Tag + "PIX 洋红阶段取帧失败 " + err);
@@ -293,7 +298,7 @@ namespace StacklandsPort
                     if (tex != null)
                     {
                         for (int i = 0; i < rds.Count - 1; i++)
-                            SampleAt(tex, cam, BandPoint(rds[i], 0.045f), "关前卡 卡" + i + " 条带");
+                            SampleAt(tex, cam, bandPts[i], "关前卡 卡" + i + " 条带");
                         UnityEngine.Object.Destroy(tex);
                     }
                     yield return new WaitForSecondsRealtime(1.5f);
