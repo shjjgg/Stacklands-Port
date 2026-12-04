@@ -276,7 +276,7 @@ namespace StacklandsPort
                 float x0 = rds[0].bounds.center.x, y0 = rds[0].bounds.max.y + 0.002f;
                 int n = 48;
                 pts = new Vector3[n];
-                for (int i = 0; i < n; i++) pts[i] = new Vector3(x0, y0, top + 0.10f - i * 0.02f);
+                for (int q = 0; q < n; q++) pts[q] = new Vector3(x0, y0, top + 0.10f - q * 0.02f);
             }
             catch { }
             if (pts == null || lastMr == null) yield break;
@@ -292,10 +292,45 @@ namespace StacklandsPort
             try
             {
                 PortLog.Write(Tag + "藏前卡 已临时关掉卡" + (rds.Count - 1) + " 的 renderer 抓帧(仅 cam.Render 期间)");
-                for (int i = 0; i < pts.Length; i++)
-                    SampleAt(tex2, cam, pts[i], "藏前卡 z=" + pts[i].z.ToString("F3"));
+                for (int q = 0; q < pts.Length; q++)
+                    SampleAt(tex2, cam, pts[q], "藏前卡 z=" + pts[q].z.ToString("F3"));
             }
             finally { UnityEngine.Object.Destroy(tex2); }
+
+            // v1.36: 若"藏前卡"之后那块仍是草地, 说明下层卡的纸面压根没被画。
+            //   再抓一次: 藏前卡 + 其余卡的 _Color/_Color2 在属性块里改不透明洋红(只影响这一次
+            //   cam.Render, 结束立刻还原, 屏幕那一帧不受影响)。洋红出现=纸面在画, 仍草地=没画。
+            var snap = new MaterialPropertyBlock[rds.Count];
+            for (int q = 0; q < rds.Count; q++) { snap[q] = new MaterialPropertyBlock(); rds[q].GetPropertyBlock(snap[q]); }
+            Texture2D tex3 = null;
+            try
+            {
+                lastMr.enabled = false;
+                for (int q = 0; q < rds.Count - 1; q++)
+                {
+                    var pb = new MaterialPropertyBlock();
+                    rds[q].GetPropertyBlock(pb);
+                    pb.SetColor("_Color", new Color(1f, 0f, 1f, 1f));
+                    pb.SetColor("_Color2", new Color(1f, 0f, 1f, 1f));
+                    rds[q].SetPropertyBlock(pb);
+                }
+                tex3 = GrabFrame(cam, out err);
+            }
+            finally
+            {
+                lastMr.enabled = prevEn;
+                for (int q = 0; q < rds.Count; q++) rds[q].SetPropertyBlock(snap[q]);
+            }
+            if (tex3 != null)
+            {
+                try
+                {
+                    PortLog.Write(Tag + "藏前卡+洋红 抓帧完毕");
+                    for (int q = 0; q < pts.Length; q++)
+                        SampleAt(tex3, cam, pts[q], "藏+洋红 z=" + pts[q].z.ToString("F3"));
+                }
+                finally { UnityEngine.Object.Destroy(tex3); }
+            }
         }
 
         static Texture2D GrabFrame(Camera cam, out string err)
