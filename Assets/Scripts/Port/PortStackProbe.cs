@@ -246,24 +246,31 @@ namespace StacklandsPort
                         // v1.37: 逐 submesh 打顶点包围盒 —— 判定"下层纸面到底有没有几何"、
                         //   "最前那张卡的几何是不是比 bounds 多出 0.12"
                         var mesh = mf.sharedMesh;
-                        var verts = mesh.vertices;
-                        var sb2 = new System.Text.StringBuilder();
-                        for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                        if (!mesh.isReadable)
                         {
-                            var idx = mesh.GetTriangles(sm);
-                            if (idx == null || idx.Length == 0) { sb2.Append(" sm").Append(sm).Append("(0)"); continue; }
-                            float y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
-                            for (int t = 0; t < idx.Length; t++)
-                            {
-                                var v = verts[idx[t]];
-                                if (v.y < y0) y0 = v.y; if (v.y > y1) y1 = v.y;
-                                if (v.z < z0) z0 = v.z; if (v.z > z1) z1 = v.z;
-                            }
-                            sb2.Append(" sm").Append(sm).Append(" v").Append(idx.Length / 3)
-                                .Append(" y=").Append(y0.ToString("F3")).Append("~").Append(y1.ToString("F3"))
-                                .Append(" z=").Append(z0.ToString("F3")).Append("~").Append(z1.ToString("F3"));
+                            meshInfo += " 不可读(导入未开 Read/Write, 跳过顶点包围盒)";
                         }
-                        meshInfo += sb2.ToString();
+                        else
+                        {
+                            var verts = mesh.vertices;
+                            var sb2 = new System.Text.StringBuilder();
+                            for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                            {
+                                var idx = mesh.GetTriangles(sm);
+                                if (idx == null || idx.Length == 0) { sb2.Append(" sm").Append(sm).Append("(0)"); continue; }
+                                float y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+                                for (int t = 0; t < idx.Length; t++)
+                                {
+                                    var v = verts[idx[t]];
+                                    if (v.y < y0) y0 = v.y; if (v.y > y1) y1 = v.y;
+                                    if (v.z < z0) z0 = v.z; if (v.z > z1) z1 = v.z;
+                                }
+                                sb2.Append(" sm").Append(sm).Append(" v").Append(idx.Length / 3)
+                                    .Append(" y=").Append(y0.ToString("F3")).Append("~").Append(y1.ToString("F3"))
+                                    .Append(" z=").Append(z0.ToString("F3")).Append("~").Append(z1.ToString("F3"));
+                            }
+                            meshInfo += sb2.ToString();
+                        }
                     }
                     PortLog.Write(Tag + "  卡" + k + " bounds z=" + b.min.z.ToString("F3") + "~" + b.max.z.ToString("F3")
                         + " y=" + b.max.y.ToString("F3") + " 长" + b.size.z.ToString("F3") + " | mesh " + meshInfo);
@@ -388,6 +395,58 @@ namespace StacklandsPort
                 }
                 finally { UnityEngine.Object.Destroy(tex4); }
             }
+
+            // v1.38 逐对象剥离: 在最前那张卡的整棵子树里, 一次关一个 renderer, 每次抓帧取三点
+            //   (z = 基卡上沿 -0.13/-0.20/-0.25, 正对"应露出下层纸面"的 0.12 条带)。
+            //   谁关掉后那三点从草地变成纸面, 谁就是挡住后面那张卡的真实几何 —— 不再猜。
+            yield return Peel(cam, rds[rds.Count - 1], rds[0]);
+        }
+
+        IEnumerator Peel(Camera cam, Renderer front, Renderer baseRd)
+        {
+            string err = null;
+            float x0 = baseRd.bounds.center.x, y0 = baseRd.bounds.max.y + 0.002f;
+            float top = baseRd.bounds.max.z;
+            Vector3[] pts = {
+                new Vector3(x0, y0, top - 0.13f),
+                new Vector3(x0, y0, top - 0.20f),
+                new Vector3(x0, y0, top - 0.25f)
+            };
+            var tex = GrabFrame(cam, out err);
+            if (tex == null) { PortLog.Write(Tag + "剥离 基线取帧失败 " + err); yield break; }
+            try
+            {
+                PortLog.Write(Tag + "剥离 基线");
+                for (int q = 0; q < pts.Length; q++)
+                    SampleAt(tex, cam, pts[q], "剥离 基线 z=" + pts[q].z.ToString("F3"));
+            }
+            finally { UnityEngine.Object.Destroy(tex); }
+
+            var list = front.GetComponentsInChildren<Renderer>(true);
+            PortLog.Write(Tag + "剥离 子树 renderer 数=" + list.Length);
+            for (int k = 0; k < list.Length; k++)
+            {
+                var r = list[k];
+                if (!r.enabled) { PortLog.Write(Tag + "剥离 #" + k + " " + NameOf(r) + " 已禁用 跳过"); continue; }
+                if (r == front) { PortLog.Write(Tag + "剥离 #" + k + " " + NameOf(r) + " = 前卡本体 跳过(已单独测)"); continue; }
+                r.enabled = false;
+                var t2 = GrabFrame(cam, out err);
+                r.enabled = true;
+                if (t2 == null) { PortLog.Write(Tag + "剥离 #" + k + " 取帧失败 " + err); continue; }
+                try
+                {
+                    for (int q = 0; q < pts.Length; q++)
+                        SampleAt(t2, cam, pts[q], "剥离 #" + k + " " + NameOf(r) + " z=" + pts[q].z.ToString("F3"));
+                }
+                finally { UnityEngine.Object.Destroy(t2); }
+                yield return null;
+            }
+            PortLog.Write(Tag + "剥离 结束");
+        }
+
+        static string NameOf(Renderer r)
+        {
+            return r.gameObject.name + "/" + r.GetType().Name + " slots=" + r.sharedMaterials.Length;
         }
 
         static Texture2D GrabFrame(Camera cam, out string err)
