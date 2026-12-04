@@ -80,6 +80,14 @@ namespace StacklandsPort
                         + " rendererLayer=" + (mr0 != null ? mr0.gameObject.layer.ToString() : "?"));
                 }
 
+                var wm = WorldManager.instance;
+                if (wm != null)
+                    PortLog.Write(Tag + "WorldManager CardOverlayOffset=" + wm.CardOverlayOffset.ToString("F4")
+                        + " CollapsedCardOverlayOffset=" + wm.CollapsedCardOverlayOffset.ToString("F4")
+                        + " CardOverlayHeightOffset=" + wm.CardOverlayHeightOffset.ToString("F4")
+                        + " NearbyCardTarget=" + (wm.NearbyCardTarget != null ? "有" : "null")
+                        + " DraggingCard=" + (wm.DraggingCard != null ? (wm.DraggingCard.CardData != null ? wm.DraggingCard.CardData.Name : "?") : "null"));
+
                 var c = root;
                 for (int d = 0; d < 4 && c != null; d++)
                 {
@@ -95,7 +103,17 @@ namespace StacklandsPort
                         .Append(" layer=").Append(c.gameObject.layer);
                     if (c.CardNameText != null)
                         line.Append(" nameY=").Append(c.CardNameText.transform.position.y.ToString("F3"))
-                            .Append(" nameEn=").Append(c.CardNameText.enabled);
+                            .Append(" nameEn=").Append(c.CardNameText.enabled)
+                            .Append(" nameZ=").Append(c.CardNameText.transform.position.z.ToString("F3"));
+                    // v1.33: 决定"露出多少"的东西全在这几个状态位里 —— 原版 SetToParentPosition 用的是
+                    //   Parent.position + (0, CardOverlayHeightOffset, -CardOverlayOffset), 而 IsCollapsed(拖拽中 /
+                    //   附近有落点 / 堆>=10张) 会换成 CollapsedCardOverlayOffset(=0.02, 只有 0.12 的 1/6)。
+                    //   若 BeingDragged 卡死在 true, 整条叠卡链就永远按 0.02 摆 → 每条带子只剩两三个像素。
+                    line.Append(" Parent=").Append(c.Parent != null ? (c.Parent.CardData != null ? c.Parent.CardData.Name : "?") : "null")
+                        .Append(" collapsed=").Append(c.IsCollapsed)
+                        .Append(" dragged=").Append(c.BeingDragged)
+                        .Append(" cnt=").Append(c.GetChildCount())
+                        .Append(" tgt=").Append(c.TargetPosition.ToString("F3"));
                     PortLog.Write(line.ToString());
 
                     // 每张卡下面到底挂了几个 renderer(卡面/卡背/阴影/高亮), 逐个打印 —— 这是判断
