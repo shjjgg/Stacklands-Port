@@ -55,11 +55,21 @@ namespace StacklandsPort
                 Material[] mats = null;
                 try { mats = mr.sharedMaterials; } catch { }
                 if (mats == null || mats.Length == 0) continue;
+                RecordShader(mats);
                 bool isBooster = false;
+                // v1.35: 只按 shader 名判定会漏(真机上一次都命中 0 个)。这里把 GO 名/父名/材质名
+                //   也纳入: 卡包行那排对象在运行期可能被换成别的材质, 材质名仍然带 Booster。
+                string gn = mr.gameObject.name ?? "";
+                string pn = mr.transform.parent != null ? (mr.transform.parent.name ?? "") : "";
+                if (gn.IndexOf("ooster", StringComparison.OrdinalIgnoreCase) >= 0
+                    || pn.IndexOf("ooster", StringComparison.OrdinalIgnoreCase) >= 0
+                    || gn.IndexOf("Boo", StringComparison.OrdinalIgnoreCase) >= 0) isBooster = true;
                 for (int m = 0; m < mats.Length; m++)
                 {
-                    var sh = mats[m] != null ? mats[m].shader : null;
-                    if (sh != null && sh.name != null && sh.name.Contains("Booster")) isBooster = true;
+                    var mm = mats[m];
+                    var sh = mm != null ? mm.shader : null;
+                    if (sh != null && sh.name != null && sh.name.IndexOf("ooster", StringComparison.OrdinalIgnoreCase) >= 0) isBooster = true;
+                    if (mm != null && mm.name != null && mm.name.IndexOf("ooster", StringComparison.OrdinalIgnoreCase) >= 0) isBooster = true;
                 }
                 if (!isBooster) continue;
                 n++;
@@ -115,7 +125,20 @@ namespace StacklandsPort
             }
             if (tex != null) Destroy(tex);
             PortLog.Write(Tag + " " + when + " 共 " + n + " 个 Booster renderer");
+            PortLog.Write(Tag + " " + when + " 场景里出现过的 shader: " + _shaders.Count + " 种"
+                + (n == 0 ? " | " + string.Join(" / ", _shaders.ToArray()) : ""));
             yield return null;
+        }
+
+        readonly List<string> _shaders = new List<string>();
+        void RecordShader(Material[] mats)
+        {
+            for (int m = 0; m < mats.Length; m++)
+            {
+                if (mats[m] == null || mats[m].shader == null) continue;
+                string nm = mats[m].shader.name;
+                if (nm != null && !_shaders.Contains(nm)) _shaders.Add(nm);
+            }
         }
 
         static Texture2D Grab(Camera cam)

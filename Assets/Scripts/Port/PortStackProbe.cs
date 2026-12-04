@@ -173,9 +173,12 @@ namespace StacklandsPort
                         }
                         PortLog.Write(sb2.ToString());
                     }
-                    if (d > 0) { StartCoroutine(Flash(c)); StartCoroutine(ABTest(root)); }
+                    if (EnableAB && d > 0) { StartCoroutine(Flash(c)); StartCoroutine(ABTest(root)); }
                     c = c.Child;
                 }
+
+                // v1.35 每条链只打一次被动剖面(不动物体)
+                try { StartCoroutine(Profile(root)); } catch { }
             }
         }
 
@@ -202,6 +205,61 @@ namespace StacklandsPort
 
         // v1.30: 不再靠人眼判读 —— 把相机重渲到一张 RT 上直接读像素,
         //   在日志里写下"下层卡条带那一点到底是什么颜色"的硬证据。
+        // v1.35: A/B 实验(涂洋红/关前卡/抬高)会在真机上留下 2~3 秒的可见色块, 用户截图里已经拍到
+        //   洋红卡片了。默认全关, 只保留被动取样。需要再做实验时把这里改成 true。
+        static readonly bool EnableAB = false;
+
+        // v1.35 被动剖面: 一个固定取样点(距上沿 0.045)只能回答"这一点有没有纸", 回答不了
+        //   "每张卡纸面的上沿到底落在哪"。这里沿世界 z 从最上卡上沿外 0.20 开始, 每 0.02 打一个点
+        //   往下走 30 个点, 每个点打印: 世界 z / 归属卡 index / 距该卡上沿多远 / 像素色。
+        IEnumerator Profile(GameCard root)
+        {
+            Camera cam = Camera.main;
+            if (cam == null) yield break;
+            var rds = new List<Renderer>();
+            var len = new List<float>();
+            var c = root;
+            int i = 0;
+            while (c != null && i < 6)
+            {
+                var mr = c.CardRenderer;
+                if (mr != null && mr.enabled) { rds.Add(mr); len.Add(0f); }
+                c = c.Child; i++;
+            }
+            if (rds.Count < 2) yield break;
+            string err;
+            var tex = GrabFrame(cam, out err);
+            if (tex == null) { PortLog.Write(Tag + "剖面取帧失败 " + err); yield break; }
+            try
+            {
+                var sb = new System.Text.StringBuilder();
+                sb.Append(Tag).Append("剖面 链=").Append(rds.Count).Append(" 张");
+                PortLog.Write(sb.ToString());
+                for (int k = 0; k < rds.Count; k++)
+                {
+                    var b = rds[k].bounds;
+                    PortLog.Write(Tag + "  卡" + k + " bounds z=" + b.min.z.ToString("F3") + "~" + b.max.z.ToString("F3")
+                        + " y=" + b.max.y.ToString("F3") + " 长" + b.size.z.ToString("F3"));
+                }
+                float maxZ = float.MinValue;
+                for (int k = 0; k < rds.Count; k++) maxZ = Mathf.Max(maxZ, rds[k].bounds.max.z);
+                float px = rds[0].bounds.center.x;
+                float py = rds[0].bounds.max.y + 0.002f;
+                for (float z = maxZ + 0.20f; z > maxZ - 0.40f; z -= 0.02f)
+                {
+                    int owner = -1; float rel = 0f;
+                    for (int k = 0; k < rds.Count; k++)
+                    {
+                        var b = rds[k].bounds;
+                        if (z <= b.max.z && z >= b.min.z) { owner = k; rel = b.max.z - z; }
+                    }
+                    string lab = "剖面 z=" + z.ToString("F3") + " 属卡" + owner + " 距沿" + rel.ToString("F3");
+                    SampleAt(tex, cam, new Vector3(px, py, z), lab);
+                }
+            }
+            finally { if (tex != null) UnityEngine.Object.Destroy(tex); }
+        }
+
         static Texture2D GrabFrame(Camera cam, out string err)
         {
             err = null;

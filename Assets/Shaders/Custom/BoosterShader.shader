@@ -24,6 +24,7 @@ Shader "Custom/BoosterShader"
         _SmallCirclePosition ("Small Circle Position", Vector) = (1,1,1,1)
         _SmallCircleSize ("Small Circle Size", Float) = 1
         _BorderColor ("Border Color", Color) = (1,1,1,1)
+        _Foil ("Foil", Float) = 0
     }
     SubShader
     {
@@ -46,7 +47,7 @@ Shader "Custom/BoosterShader"
             float4 _Color; float4 _Color2; float4 _IconColor;
             sampler2D _MainTex; float4 _IconUV; float _HasIcon; sampler2D _IconTex; sampler2D _RainbowTex;
             float _Glossiness; float _Metallic; float _SparkleIntensity;
-            float4 _SmallCirclePosition; float _SmallCircleSize; float4 _BorderColor;
+            float4 _SmallCirclePosition; float _SmallCircleSize; float4 _BorderColor; float _Foil;
 
             #include "../Common/BoosterAlbedo.cginc"
             struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; float4 color:COLOR; };
@@ -109,7 +110,7 @@ Shader "Custom/BoosterShader"
             float4 _Color; float4 _Color2; float4 _IconColor;
             sampler2D _MainTex; float4 _IconUV; float _HasIcon; sampler2D _IconTex; sampler2D _RainbowTex;
             float _Glossiness; float _Metallic; float _SparkleIntensity;
-            float4 _SmallCirclePosition; float _SmallCircleSize; float4 _BorderColor;
+            float4 _SmallCirclePosition; float _SmallCircleSize; float4 _BorderColor; float _Foil;
 
             #include "../Common/BoosterAlbedo.cginc"
             struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; float4 color:COLOR; };

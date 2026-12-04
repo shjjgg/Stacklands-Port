@@ -37,18 +37,21 @@ float3 BoosterAlbedo(float2 uv, float3 worldPos)
     float  T  = 1.0 - saturate((length(cp) - 0.400390625) / aaU);
 
     // L233~L250: 箔片按视方向扭曲采样(5 倍位移 + sin/cos 0.02)
-    float3 viewDir = normalize(worldPos - _WorldSpaceCameraPos);
+    // L233~L235: 原版 _233.. = cb1._m4 - TEXCOORD2, 即 (相机位置 - 世界坐标);
+    //   端口原来写成 worldPos - camPos, 符号相反 → 箔片/5 倍位移方向镜像。
+    float3 viewDir = normalize(_WorldSpaceCameraPos - worldPos);
     float  fy = 2.0 * uv.y - 5.0 * viewDir.z;
     float  fx = (uv.x + uv.y) - 5.0 * viewDir.x + 0.02 * sin(fy * 10.0);
     float3 foil = tex2D(_RainbowTex, float2(fx, fy + 0.02 * cos(fx * 30.0))).rgb;
 
     float3 ccol = lerp(_Color.rgb, _Color2.rgb, T);              // L279~L284
-    float  w    = 1.0 - r0 * (1.0 - inRect);                     // L285
+    float  w    = 1.0 - r0 * inRect;                             // L285 原版: 1 - fma(_228,-_225,_225) = 1 - r0*inRect
     float3 ink  = lerp(_Color.rgb, _IconColor.rgb, w);           // L291~L293
     float3 albedo = ccol + (a0 * inRect) * (ink - ccol) + 0.5 * foil;   // L294~L296 / L318~L320
 
     // L303~L317: 0.11677685/0.88322314 × 0.03/0.97 四边裁切
     float frame = saturate((ux - 0.11677685) / aaU) * saturate((0.88322314 - ux) / aaU)
                 * saturate((uy - 0.03)        / aaV) * saturate((0.97 - uy)       / aaV);
-    return albedo * frame;
+    // L628~L635: 原版最终再乘 _632 = 0.96*(1-_Foil); _Foil=0 时就是 0.96(整卡压 4%)。
+    return albedo * frame * (0.96 - 0.96 * _Foil);
 }
