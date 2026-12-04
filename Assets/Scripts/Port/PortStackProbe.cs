@@ -399,7 +399,59 @@ namespace StacklandsPort
             // v1.38 逐对象剥离: 在最前那张卡的整棵子树里, 一次关一个 renderer, 每次抓帧取三点
             //   (z = 基卡上沿 -0.13/-0.20/-0.25, 正对"应露出下层纸面"的 0.12 条带)。
             //   谁关掉后那三点从草地变成纸面, 谁就是挡住后面那张卡的真实几何 —— 不再猜。
-            yield return Peel(cam, rds[rds.Count - 1], rds[0]);
+            yield return SlotProbe(cam, rds[rds.Count - 1], rds[0]);
+        }
+
+        // v1.39 槽位级取证: 前卡三个槽位逐个换成洋红不透明, 看在"卡上沿之上"有没有洋红。
+        //   有 → 该槽位画出的几何比 renderer.bounds 大(所以能盖住下层条带);
+        //   没有 → 该槽位只在本卡范围内, 可排除。
+        IEnumerator SlotProbe(Camera cam, Renderer front, Renderer baseRd)
+        {
+            string err = null;
+            float x0 = baseRd.bounds.center.x, y0 = baseRd.bounds.max.y + 0.002f;
+            float top = front.bounds.max.z;
+            Vector3[] pts = {
+                new Vector3(x0, y0, top + 0.06f),
+                new Vector3(x0, y0, top + 0.02f),
+                new Vector3(x0, y0, top - 0.02f),
+                new Vector3(x0, y0, top - 0.10f),
+                new Vector3(x0, y0, top - 0.22f)
+            };
+            var orig = front.sharedMaterials;
+            var mf = front.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null)
+            {
+                var mb = mf.sharedMesh.bounds;
+                PortLog.Write(Tag + "槽探 前卡 mesh=" + mf.sharedMesh.name + " 局部c=" + mb.center.ToString("F3")
+                    + " 局部s=" + mb.size.ToString("F3") + " scale=" + front.transform.lossyScale.ToString("F3")
+                    + " renderer.bounds z=" + front.bounds.min.z.ToString("F3") + "~" + front.bounds.max.z.ToString("F3")
+                    + " y=" + front.bounds.max.y.ToString("F3"));
+            }
+            PortLog.Write(Tag + "槽探 前卡 slots=" + orig.Length + " 上沿z=" + top.ToString("F3"));
+            var mag = MakeMagenta();
+            var clearSh = Shader.Find("Sprites/Default");
+            Material clear = clearSh != null ? new Material(clearSh) : null;
+            if (clear == null) { PortLog.Write(Tag + "槽探 缺 Sprites/Default 透明材质, 跳过"); yield break; }
+            clear.SetColor("_Color", new Color(0f, 0f, 0f, 0f));
+            for (int k = 0; k < orig.Length; k++)
+            {
+                var arr = (Material[])orig.Clone();
+                for (int i = 0; i < arr.Length; i++) arr[i] = (i == k) ? mag : clear;
+                Texture2D tex = null;
+                try { front.sharedMaterials = arr; tex = GrabFrame(cam, out err); }
+                finally { front.sharedMaterials = orig; }
+                if (tex == null) { PortLog.Write(Tag + "槽探 slot" + k + " 取帧失败 " + err); continue; }
+                try
+                {
+                    for (int q = 0; q < pts.Length; q++)
+                        SampleAt(tex, cam, pts[q], "槽探 slot" + k + " z=" + pts[q].z.ToString("F3"));
+                }
+                finally { UnityEngine.Object.Destroy(tex); }
+                yield return null;
+            }
+            if (mag != null) UnityEngine.Object.Destroy(mag);
+            if (clear != null) UnityEngine.Object.Destroy(clear);
+            PortLog.Write(Tag + "槽探 结束");
         }
 
         IEnumerator Peel(Camera cam, Renderer front, Renderer baseRd)
