@@ -238,8 +238,13 @@ namespace StacklandsPort
                 for (int k = 0; k < rds.Count; k++)
                 {
                     var b = rds[k].bounds;
+                    string meshInfo = "?";
+                    var mf = rds[k].GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                        meshInfo = mf.sharedMesh.name + " z=" + mf.sharedMesh.bounds.min.z.ToString("F3")
+                            + "~" + mf.sharedMesh.bounds.max.z.ToString("F3") + " 长" + mf.sharedMesh.bounds.size.z.ToString("F3");
                     PortLog.Write(Tag + "  卡" + k + " bounds z=" + b.min.z.ToString("F3") + "~" + b.max.z.ToString("F3")
-                        + " y=" + b.max.y.ToString("F3") + " 长" + b.size.z.ToString("F3"));
+                        + " y=" + b.max.y.ToString("F3") + " 长" + b.size.z.ToString("F3") + " | mesh " + meshInfo);
                 }
                 float maxZ = float.MinValue;
                 for (int k = 0; k < rds.Count; k++) maxZ = Mathf.Max(maxZ, rds[k].bounds.max.z);
@@ -258,6 +263,39 @@ namespace StacklandsPort
                 }
             }
             finally { if (tex != null) UnityEngine.Object.Destroy(tex); }
+
+            // v1.36: 上面那一轮只能看到"露出来的 12cm"。要判断下层卡是"纸面根本不存在"还是
+            //   "存在但被最前那张盖住", 必须把最前那张的 renderer 在**抓帧的那个 cam.Render() 期间**
+            //   临时关掉 —— 抓帧走的是自己的一次 Render(), 屏幕那一帧由主相机随后正常渲染,
+            //   所以整个过程不会出现可见闪烁。
+            var lastMr = rds[rds.Count - 1];
+            Vector3[] pts = null;
+            try
+            {
+                float top = rds[0].bounds.max.z;
+                float x0 = rds[0].bounds.center.x, y0 = rds[0].bounds.max.y + 0.002f;
+                int n = 48;
+                pts = new Vector3[n];
+                for (int i = 0; i < n; i++) pts[i] = new Vector3(x0, y0, top + 0.10f - i * 0.02f);
+            }
+            catch { }
+            if (pts == null || lastMr == null) yield break;
+            bool prevEn = lastMr.enabled;
+            Texture2D tex2 = null;
+            try
+            {
+                lastMr.enabled = false;
+                tex2 = GrabFrame(cam, out err);
+            }
+            finally { lastMr.enabled = prevEn; }
+            if (tex2 == null) { PortLog.Write(Tag + "藏前卡取帧失败 " + err); yield break; }
+            try
+            {
+                PortLog.Write(Tag + "藏前卡 已临时关掉卡" + (rds.Count - 1) + " 的 renderer 抓帧(仅 cam.Render 期间)");
+                for (int i = 0; i < pts.Length; i++)
+                    SampleAt(tex2, cam, pts[i], "藏前卡 z=" + pts[i].z.ToString("F3"));
+            }
+            finally { UnityEngine.Object.Destroy(tex2); }
         }
 
         static Texture2D GrabFrame(Camera cam, out string err)
