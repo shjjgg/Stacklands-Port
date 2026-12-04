@@ -400,6 +400,98 @@ namespace StacklandsPort
             //   (z = 基卡上沿 -0.13/-0.20/-0.25, 正对"应露出下层纸面"的 0.12 条带)。
             //   谁关掉后那三点从草地变成纸面, 谁就是挡住后面那张卡的真实几何 —— 不再猜。
             yield return SlotProbe(cam, rds[rds.Count - 1], rds[0]);
+
+            // v1.40 阴影/渲染路径归因(见 ShadowProbe 注释)
+            yield return ShadowProbe(cam, rds[rds.Count - 1], rds[0]);
+        }
+
+        // v1.40: v1.38 的剖面把结论逼到一个死角 ——
+        //   前卡 Card/MeshRenderer 的 bounds 上沿只有 0.567, 而"关掉前卡"能让 0.567~0.687 的
+        //   下层条带复活; 说明前卡必定在别处还写过深度(只有深度、没有颜色)。
+        //   颜色 pass 的几何不可能超出 bounds, 所以这条"只写深度"的绘制只可能来自:
+        //     a) ShadowCaster pass(顶点用 UnityClipSpaceShadowCasterPos 沿法线偏移, 几何被推大);
+        //     b) 相机实际走 Deferred, 物体的 DEFERRED pass 只写深度 + 零 albedo(我们 return 0);
+        //     c) 全局阴影开关的连带行为。
+        //   分四次抓帧: 基线 / 只关前卡投影 / 全局关阴影 / 强制 Forward。哪次让条带从草地变纸面, 就是它。
+        IEnumerator ShadowProbe(Camera cam, Renderer front, Renderer baseRd)
+        {
+            string err = null;
+            float x0 = baseRd.bounds.center.x, y0 = baseRd.bounds.max.y + 0.002f;
+            float top = front.bounds.max.z;
+            Vector3[] pts = {
+                new Vector3(x0, y0, top + 0.10f),
+                new Vector3(x0, y0, top + 0.06f),
+                new Vector3(x0, y0, top + 0.02f),
+                new Vector3(x0, y0, top - 0.02f)
+            };
+            var mr = front as MeshRenderer;
+            PortLog.Write(Tag + "阴影 环境 renderingPath=" + cam.renderingPath + " actual=" + cam.actualRenderingPath
+                + " depthTexMode=" + cam.depthTextureMode + " Quality.shadows=" + QualitySettings.shadows
+                + " dist=" + QualitySettings.shadowDistance + " cascades=" + QualitySettings.shadowCascades
+                + " front.shadowCasting=" + (mr != null ? mr.shadowCastingMode.ToString() : "null")
+                + " front.receiveShadows=" + (mr != null ? mr.receiveShadows.ToString() : "null"));
+
+            Texture2D tex = GrabFrame(cam, out err);
+            if (tex == null) { PortLog.Write(Tag + "阴影 基线取帧失败 " + err); yield break; }
+            try
+            {
+                PortLog.Write(Tag + "阴影 基线 抓帧完毕");
+                for (int q = 0; q < pts.Length; q++) SampleAt(tex, cam, pts[q], "阴影 基线 z=" + pts[q].z.ToString("F3"));
+            }
+            finally { UnityEngine.Object.Destroy(tex); }
+
+            if (mr != null)
+            {
+                var sm = mr.shadowCastingMode;
+                tex = null;
+                try { mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; tex = GrabFrame(cam, out err); }
+                finally { mr.shadowCastingMode = sm; }
+                if (tex == null) PortLog.Write(Tag + "阴影 关前卡投影 取帧失败 " + err);
+                else
+                {
+                    try
+                    {
+                        PortLog.Write(Tag + "阴影 关前卡投影 抓帧完毕");
+                        for (int q = 0; q < pts.Length; q++) SampleAt(tex, cam, pts[q], "阴影 关前卡投影 z=" + pts[q].z.ToString("F3"));
+                    }
+                    finally { UnityEngine.Object.Destroy(tex); }
+                }
+            }
+
+            {
+                var qs = QualitySettings.shadows;
+                tex = null;
+                try { QualitySettings.shadows = ShadowQuality.Disable; tex = GrabFrame(cam, out err); }
+                finally { QualitySettings.shadows = qs; }
+                if (tex == null) PortLog.Write(Tag + "阴影 全局关 取帧失败 " + err);
+                else
+                {
+                    try
+                    {
+                        PortLog.Write(Tag + "阴影 全局关 抓帧完毕");
+                        for (int q = 0; q < pts.Length; q++) SampleAt(tex, cam, pts[q], "阴影 全局关 z=" + pts[q].z.ToString("F3"));
+                    }
+                    finally { UnityEngine.Object.Destroy(tex); }
+                }
+            }
+
+            {
+                var rp = cam.renderingPath;
+                tex = null;
+                try { cam.renderingPath = RenderingPath.Forward; tex = GrabFrame(cam, out err); }
+                finally { cam.renderingPath = rp; }
+                if (tex == null) PortLog.Write(Tag + "阴影 强制Forward 取帧失败 " + err);
+                else
+                {
+                    try
+                    {
+                        PortLog.Write(Tag + "阴影 强制Forward 抓帧完毕 actual=" + cam.actualRenderingPath);
+                        for (int q = 0; q < pts.Length; q++) SampleAt(tex, cam, pts[q], "阴影 强制Forward z=" + pts[q].z.ToString("F3"));
+                    }
+                    finally { UnityEngine.Object.Destroy(tex); }
+                }
+            }
+            PortLog.Write(Tag + "阴影 结束");
         }
 
         // v1.39 槽位级取证: 前卡三个槽位逐个换成洋红不透明, 看在"卡上沿之上"有没有洋红。
