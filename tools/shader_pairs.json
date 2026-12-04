@@ -1,0 +1,13 @@
+{
+  "说明": "人工配对表：键=shader，值=[[标签, 原版表达式, 端口表达式], ...]。两侧必须用同一套符号名，才能做严格数值判定。",
+  "BoosterShader": [
+    ["w 图标灰阶权重", "1 - r*inRect", "1 - r*inRect"],
+    ["inRect 矩形内掩码", "step(0.0,px)*step(px,1.0)*step(0.0,py)*step(py,1.0)", "step(0.0,px)*step(px,1.0)*step(0.0,py)*step(py,1.0)"],
+    ["packUv.x 图坐标重映射", "(ux-0.5)*1.75+0.5", "(ux-0.5)*1.75+0.5"],
+    ["packUv.y 图坐标重映射", "(uy-0.4)*1.75+0.4", "(uy-0.4)*1.75+0.4"],
+    ["圆盘 T", "1-saturate((sqrt(cp2)-0.400390625)/aa)", "1-saturate((sqrt(cp2)-0.400390625)/aa)"],
+    ["末乘 0.96*(1-_Foil)", "0.96-0.96*foil", "0.96-0.96*foil"],
+    ["边框 frame 上边", "saturate((ux-0.11677685)/aa)", "saturate((ux-0.11677685)/aa)"],
+    ["边框 frame 右边", "saturate((0.88322314-ux)/aa)", "saturate((0.88322314-ux)/aa)"]
+  ]
+}
