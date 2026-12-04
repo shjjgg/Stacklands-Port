@@ -5,6 +5,7 @@
 // 只凭截图分不清是"面没画"(队列/深度)、"被别的半透明面盖住"、还是"颜色/贴图丢了",
 // 所以这里在检测到卡叠卡时, 把最底层卡的材质槽逐项打印一次(着色器/队列/混合/颜色/贴图),
 // 下一份日志就能直接定位, 不用靠猜。
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -162,6 +163,60 @@ namespace StacklandsPort
             return m;
         }
 
+        // v1.30: 不再靠人眼判读 —— 把相机重渲到一张 RT 上直接读像素,
+        //   在日志里写下"下层卡条带那一点到底是什么颜色"的硬证据。
+        static Texture2D GrabFrame(Camera cam, out string err)
+        {
+            err = null;
+            int W = Mathf.Clamp(Screen.width / 2, 64, 640);
+            int H = Mathf.Clamp(Mathf.RoundToInt(W * (float)Screen.height / Mathf.Max(1, Screen.width)), 64, 720);
+            RenderTexture rt = null;
+            try
+            {
+                rt = RenderTexture.GetTemporary(W, H, 24, RenderTextureFormat.ARGB32);
+                var old = cam.targetTexture;
+                cam.targetTexture = rt;
+                cam.Render();
+                cam.targetTexture = old;
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+                tex.ReadPixels(new Rect(0f, 0f, W, H), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prev;
+                return tex;
+            }
+            catch (Exception e)
+            {
+                err = e.GetType().Name + ":" + e.Message;
+                return null;
+            }
+            finally
+            {
+                if (rt != null) RenderTexture.ReleaseTemporary(rt);
+            }
+        }
+
+        static void SampleAt(Texture2D tex, Camera cam, Vector3 world, string label)
+        {
+            if (tex == null) return;
+            var vp = cam.WorldToViewportPoint(world);
+            if (vp.z <= 0f) { PortLog.Write(Tag + "PIX " + label + " 在相机背后"); return; }
+            int x = Mathf.Clamp(Mathf.RoundToInt(vp.x * tex.width), 0, tex.width - 1);
+            int y = Mathf.Clamp(Mathf.RoundToInt(vp.y * tex.height), 0, tex.height - 1);
+            var col = tex.GetPixel(x, y);
+            PortLog.Write(Tag + "PIX " + label + " px=" + x + "," + y
+                + " rgb=" + Mathf.RoundToInt(col.r * 255f) + "," + Mathf.RoundToInt(col.g * 255f) + "," + Mathf.RoundToInt(col.b * 255f)
+                + " a=" + col.a.ToString("F2"));
+        }
+
+        // 卡是平躺的(y 法线, z 是卡面"向上"), 叠卡时下层卡露在最前卡上沿外面的那条带子
+        static Vector3 BandPoint(Renderer mr, float insetFromTop)
+        {
+            var b = mr.bounds;
+            return new Vector3(b.center.x, b.max.y + 0.002f, b.max.z - insetFromTop);
+        }
+
         IEnumerator ABTest(GameCard root)
         {
             if (_abBusy) yield break;
@@ -183,6 +238,21 @@ namespace StacklandsPort
                     c = c.Child; idx++;
                 }
                 if (rds.Count < 2) yield break;
+                var cam = Camera.main;
+                if (cam == null) yield break;
+
+                string err;
+                var tex = GrabFrame(cam, out err);
+                if (err != null) PortLog.Write(Tag + "PIX 取帧失败 " + err);
+                if (tex != null)
+                {
+                    PortLog.Write(Tag + "PIX 基线 " + tex.width + "x" + tex.height + " 链上 " + rds.Count + " 张");
+                    for (int i = 0; i < rds.Count; i++)
+                        SampleAt(tex, cam, BandPoint(rds[i], 0.045f), "基线 卡" + i + " 条带");
+                    SampleAt(tex, cam, BandPoint(rds[rds.Count - 1], rds[rds.Count - 1].bounds.size.z * 0.5f - 0.02f), "基线 最前卡 面心");
+                    UnityEngine.Object.Destroy(tex);
+                }
+
                 var mag = MakeMagenta();
                 for (int i = 0; i < rds.Count; i++)
                 {
@@ -191,7 +261,16 @@ namespace StacklandsPort
                     rds[i].sharedMaterials = arr;
                 }
                 PortLog.Write(Tag + "A/B 测试A 已把 " + rds.Count + " 张卡的卡面换成洋红 2s");
-                yield return new WaitForSecondsRealtime(2.0f);
+                yield return new WaitForSecondsRealtime(0.5f);
+                tex = GrabFrame(cam, out err);
+                if (tex != null)
+                {
+                    for (int i = 0; i < rds.Count; i++)
+                        SampleAt(tex, cam, BandPoint(rds[i], 0.045f), "洋红 卡" + i + " 条带");
+                    UnityEngine.Object.Destroy(tex);
+                }
+                else PortLog.Write(Tag + "PIX 洋红阶段取帧失败 " + err);
+                yield return new WaitForSecondsRealtime(1.5f);
                 for (int i = 0; i < rds.Count; i++)
                 {
                     var arr = rds[i].sharedMaterials;
@@ -209,7 +288,15 @@ namespace StacklandsPort
                 {
                     lastMr.enabled = false;
                     PortLog.Write(Tag + "A/B 测试B 已临时关掉最前卡卡面 2s (" + (last.CardData != null ? last.CardData.Name : last.name) + ")");
-                    yield return new WaitForSecondsRealtime(2.0f);
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    tex = GrabFrame(cam, out err);
+                    if (tex != null)
+                    {
+                        for (int i = 0; i < rds.Count - 1; i++)
+                            SampleAt(tex, cam, BandPoint(rds[i], 0.045f), "关前卡 卡" + i + " 条带");
+                        UnityEngine.Object.Destroy(tex);
+                    }
+                    yield return new WaitForSecondsRealtime(1.5f);
                     lastMr.enabled = true;
                     PortLog.Write(Tag + "A/B 测试B 已还原");
                 }

@@ -70,7 +70,7 @@ namespace StacklandsPort
             if (es == null) return;
 
             float dpi = Screen.dpi > 0f ? Screen.dpi : 160f;
-            int drag = Mathf.Clamp(Mathf.RoundToInt(dpi * 0.042f), 12, 64);   // v1.12: ≈1.4mm@480dpi=20px —— 53px 时列表要拖半只手指才动
+            int drag = Mathf.Clamp(Mathf.RoundToInt(dpi * 0.048f), 14, 56);   // v1.12: ≈1.4mm@480dpi=20px —— 53px 时列表要拖半只手指才动
             if (es.pixelDragThreshold < drag)
             {
                 PortLog.Write(Tag + "pixelDragThreshold " + es.pixelDragThreshold + " → " + drag);
@@ -80,7 +80,7 @@ namespace StacklandsPort
             // StandaloneInputModule 没有 deselectOnBackgroundClick, 原版行为即背景点击取消选择, 保持默认
 
             // 统一向外扩 12 个布局单位(≈半指宽), 只扩射线命中, 不动渲染
-            float pad = 10f;
+            float pad = 14f;
             int padded = 0;
             // v1.20: 原版按钮是 CustomButton(继承 Selectable)不是 UnityEngine.UI.Button,
             //   只查 Button 等于一个都没扩 —— 这正是"轻点经常没反应"的另一半原因。
