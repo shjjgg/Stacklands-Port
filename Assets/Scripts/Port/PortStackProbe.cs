@@ -241,8 +241,30 @@ namespace StacklandsPort
                     string meshInfo = "?";
                     var mf = rds[k].GetComponent<MeshFilter>();
                     if (mf != null && mf.sharedMesh != null)
-                        meshInfo = mf.sharedMesh.name + " z=" + mf.sharedMesh.bounds.min.z.ToString("F3")
-                            + "~" + mf.sharedMesh.bounds.max.z.ToString("F3") + " 长" + mf.sharedMesh.bounds.size.z.ToString("F3");
+                    {
+                        meshInfo = mf.sharedMesh.name + " 全长" + mf.sharedMesh.bounds.size.y.ToString("F3");
+                        // v1.37: 逐 submesh 打顶点包围盒 —— 判定"下层纸面到底有没有几何"、
+                        //   "最前那张卡的几何是不是比 bounds 多出 0.12"
+                        var mesh = mf.sharedMesh;
+                        var verts = mesh.vertices;
+                        var sb2 = new System.Text.StringBuilder();
+                        for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                        {
+                            var idx = mesh.GetTriangles(sm);
+                            if (idx == null || idx.Length == 0) { sb2.Append(" sm").Append(sm).Append("(0)"); continue; }
+                            float y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+                            for (int t = 0; t < idx.Length; t++)
+                            {
+                                var v = verts[idx[t]];
+                                if (v.y < y0) y0 = v.y; if (v.y > y1) y1 = v.y;
+                                if (v.z < z0) z0 = v.z; if (v.z > z1) z1 = v.z;
+                            }
+                            sb2.Append(" sm").Append(sm).Append(" v").Append(idx.Length / 3)
+                                .Append(" y=").Append(y0.ToString("F3")).Append("~").Append(y1.ToString("F3"))
+                                .Append(" z=").Append(z0.ToString("F3")).Append("~").Append(z1.ToString("F3"));
+                        }
+                        meshInfo += sb2.ToString();
+                    }
                     PortLog.Write(Tag + "  卡" + k + " bounds z=" + b.min.z.ToString("F3") + "~" + b.max.z.ToString("F3")
                         + " y=" + b.max.y.ToString("F3") + " 长" + b.size.z.ToString("F3") + " | mesh " + meshInfo);
                 }
@@ -330,6 +352,41 @@ namespace StacklandsPort
                         SampleAt(tex3, cam, pts[q], "藏+洋红 z=" + pts[q].z.ToString("F3"));
                 }
                 finally { UnityEngine.Object.Destroy(tex3); }
+            }
+
+            // v1.37 四次抓帧: 只把"最前那张卡"的 slot0(Sides/Standard) 与 slot1(CardBack) 换成
+            //   不写深度的全透明材质 —— 若下层条带这时出现, 就是这两个不可见的子网格把后面挡住了。
+            Material clear = null;
+            Texture2D tex4 = null;
+            var origMats = lastMr.sharedMaterials;
+            try
+            {
+                var sh = Shader.Find("Sprites/Default");
+                if (sh != null)
+                {
+                    clear = new Material(sh);
+                    clear.SetColor("_Color", new Color(0f, 0f, 0f, 0f));
+                    var repl = (Material[])origMats.Clone();
+                    if (repl.Length > 0) repl[0] = clear;
+                    if (repl.Length > 1) repl[1] = clear;
+                    lastMr.sharedMaterials = repl;
+                }
+                tex4 = GrabFrame(cam, out err);
+            }
+            finally
+            {
+                lastMr.sharedMaterials = origMats;
+                if (clear != null) UnityEngine.Object.Destroy(clear);
+            }
+            if (tex4 != null)
+            {
+                try
+                {
+                    PortLog.Write(Tag + "前卡 slot0/1 换透明(不写深度) 抓帧完毕");
+                    for (int q = 0; q < pts.Length; q++)
+                        SampleAt(tex4, cam, pts[q], "透前slot01 z=" + pts[q].z.ToString("F3"));
+                }
+                finally { UnityEngine.Object.Destroy(tex4); }
             }
         }
 
