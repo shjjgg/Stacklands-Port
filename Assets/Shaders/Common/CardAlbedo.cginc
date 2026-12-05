@@ -22,8 +22,9 @@ float3 CardAlbedo(float2 uv, float3 worldPos)
                 float zoom  = (hsi > 0.5 || isChest > 0.5) ? 2.0 : 1.75;
 
                 // _245/_246: 图标 uv, X 恒镜像
-                float2 iconUv = float2((1.0 - jx - 0.5) * zoom + 0.5,
-                                       (1.0 - jy - pivot) * zoom + pivot);
+                // 原版 _226/_227 = 1.0 - TEXCOORD.xy (**未加抖动**), jx/jy 只用于 _208/_215 的损坏贴图采样
+                float2 iconUv = float2((1.0 - uv.x - 0.5) * zoom + 0.5,
+                                       (1.0 - uv.y - pivot) * zoom + pivot);
                 if (_FlipIcon > 0.5) iconUv.x = 1.0 - iconUv.x;
                 // _255/_256/_272: 区域内权重(超出 [0,1] 即整体失效)
                 float inX  = step(0.0, iconUv.x) * step(iconUv.x, 1.0);
@@ -61,8 +62,8 @@ float3 CardAlbedo(float2 uv, float3 worldPos)
                 // v1.13: 原版 _336=_244 / _337=_246-0.5, 而 _246 是**带 +pivot 的插画 uv**,
                 //   所以光环圆心落在插画坐标 (0.5,0.5) 上。端口漏了 +pivot, 圆心被抬到 0.95 →
                 //   真机上那圈浅色圆盘整体偏上(用户截图里浆果卡上方那个圆)。
-                float2 ringP = float2((1.0 - jx - 0.5) * zoom,
-                                      (1.0 - jy - pivot) * zoom + pivot - 0.5);
+                float2 ringP = float2((1.0 - uv.x - 0.5) * zoom,
+                                      (1.0 - uv.y - pivot) * zoom + pivot - 0.5);
                 float  ringD = (hsi > 0.5) ? max(abs(ringP.y), abs(ringP.x)) : length(ringP);
                 float  ring  = 1.0 - saturate((ringD - 0.400390625) / aaU);
                 float3 halo  = lerp(baseCol, _Color2.rgb, ring);      // _354.._359
