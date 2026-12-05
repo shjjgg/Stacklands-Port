@@ -104,6 +104,34 @@ CASES = [
        por_set=['_Color=0.9,0.2,0.2,1','_OutlineColor=0.1,0.1,0.1,1','_ThickColor=0.8,0.8,0.2,1',
                 '_Start=-3,0,0,0','_End=3,0,0,0','_LineThickness=0.12','_OutlineThickness=0.06',
                 '_Noise=0.5','_HighlightAmount=1.2','_BaseAlpha=1']),
+  dict(name='ConflictOutlineSdf',
+       plane=9.0, wp='TEXCOORD1',
+       ref='shader_extract/glsl_exact/Custom__ConflictOutlineSdfShader__03_PS.glsl',
+       ref_ov='vec4(_211,_212,_213,1.0)',
+       ref_set=['cb0._m4=0.9,0.2,0.2','cb0._m5=0.1,0.2,0.9','cb0._m6=1.4,2.2,0,0','cb0._m8=0.08'],
+       por='tools/localgl/mirror/ConflictOutlineSdfShader.frag',
+       por_set=['_Color=0.9,0.2,0.2,1','_OutlineColor=0.1,0.2,0.9,1','_Size=1.4,2.2,0,0',
+                '_OutlineThickness=0.08','_Time=0,0,0,0']),
+  dict(name='SpiritImageEffect',
+       tex='/tmp/grad.png',
+       ref='shader_extract/glsl_exact/Custom__SpiritImageEffect__01_PS.glsl',
+       ref_ov='vec4(_62.x,_62.y,_62.z,1.0)',
+       ref_set=['cb1.m=0,0,0,0','cb0._m2=40,0,0,0'],
+       por='tools/localgl/mirror/SpiritImageEffect.frag',
+       por_set=['_Weight=40','_Time=0,0,0,0']),
+  dict(name='SpiritTransition',
+       tex='/tmp/grad.png',
+       ref='shader_extract/glsl_exact/Custom__SpiritTransitionEffect__01_PS.glsl',
+       ref_set=['cb0._m2=40,0,0,0'],
+       por='tools/localgl/mirror/SpiritTransitionEffect.frag',
+       por_set=['_Weight=40']),
+  dict(name='SuperSampled',
+       tex='/tmp/stripe.png',
+       ref='shader_extract/glsl_exact/Custom__SuperSampled_Texture__02_PS.glsl',
+       ref_ov='vec4(_58,_59,_60,1.0)',
+       ref_set=['cb0._m2=0,0,0,0','cb0._m3=0.8,0.6,0.4,1'],
+       por='tools/localgl/mirror/SuperSampledTexture.frag',
+       por_set=['_Color=0.8,0.6,0.4,1','_Bias=0']),
   dict(name='ArrowSdfShader',
        plane=9.0, wp='TEXCOORD1',
        ref='shader_extract/glsl_exact/Custom__ArrowSdfShader__03_PS.glsl',
@@ -135,7 +163,8 @@ for c in CASES:
     tex = f" --tex {c['tex']}" if c.get('tex') else ''
     pl = f" --plane {c['plane']}" if c.get('plane') else ''
     wp = f" --wpname {c['wp']}" if c.get('wp') else ''
-    run(f"{R} {c['ref']} {a} --size {S}{tex}{pl}{wp} --override \"{c['ref_ov']}\" " + ' '.join(f'--set {s}' for s in c['ref_set']))
+    ov = f" --override \"{c['ref_ov']}\"" if c.get('ref_ov') else ''
+    run(f"{R} {c['ref']} {a} --size {S}{tex}{pl}{wp}{ov} " + ' '.join(f'--set {s}' for s in c['ref_set']))
     run(f"{R} {c['por']} {b} --size {S}{tex}{pl}{wp} " + ' '.join(f'--set {s}' for s in c['por_set']))
     out = subprocess.run(f"{D} {a} {b} --out /tmp/va_diff", shell=True, cwd=ROOT, capture_output=True, text=True).stdout
     j = json.loads(out.split('\n')[0])

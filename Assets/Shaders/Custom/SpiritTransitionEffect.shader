@@ -48,10 +48,10 @@ Shader "Custom/SpiritTransitionEffect"
             {
                 float w = _Weight;
                 float4 o;
-                o.z = tex2D(_MainTex, i.uv + w * float2(0.002385, 0.009711)).z;
+                o.z = tex2D(_MainTex, i.uv + w * float2(0.0023847599513828754, 0.009711483493447304)).z;
                 o.w = tex2D(_MainTex, i.uv).w;
-                o.x = tex2D(_MainTex, i.uv + w * float2(0.010000, 0)).x;
-                o.y = tex2D(_MainTex, i.uv + w * float2(0.007900, 0.006131)).y;
+                o.x = tex2D(_MainTex, i.uv + w * float2(0.009999999776482582, 0)).x;
+                o.y = tex2D(_MainTex, i.uv + w * float2(0.00789992231875658, 0.006131168454885483)).y;
                 return o;
             }
             ENDCG

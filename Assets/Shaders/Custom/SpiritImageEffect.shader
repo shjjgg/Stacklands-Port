@@ -61,7 +61,7 @@ Shader "Custom/SpiritImageEffect"
                 float w = _Weight;                 // cb0[2].x
                 float sx = sin(i.uv.y * 20.0 + t);
                 float x2 = sx * w * 0.001 + i.uv.x;
-                float sy = sin(x2 * 15.0 + t);
+                float sy = cos(x2 * 15.0 + t);   // 原版 _55 用 cos
                 float y2 = sy * w * 0.001 + i.uv.y;
                 return tex2D(_MainTex, float2(x2, y2));
             }
