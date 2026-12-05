@@ -41,10 +41,15 @@ namespace StacklandsPort
 
         IEnumerator Start()
         {
+            // 立刻先做一次(开局地板就能被压到卡片之前), 之后自适应降频:
+            // 前 20 次仍 1s 一次(场景内新渲染器可能陆续出现), 之后降到 10s 一次,
+            // 避免每秒扫全场 MeshRenderer 造成买包/缩放的微卡顿。
+            int tick = 0;
             while (true)
             {
-                yield return new WaitForSecondsRealtime(1.0f);
                 try { Apply(); } catch (Exception e) { PortLog.Write(Tag + "异常 " + e.GetType().Name + " " + e.Message); }
+                tick++;
+                yield return new WaitForSecondsRealtime(tick <= 20 ? 1.0f : 10.0f);
             }
         }
 

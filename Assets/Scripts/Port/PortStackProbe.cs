@@ -9,6 +9,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace StacklandsPort
     {
@@ -686,9 +687,9 @@ namespace StacklandsPort
                     float rawD = DecodeEye(c);
                     float eyePt = EyeOf(pts[i], cam);
                     // 三层平面各自的解析眼深(沿同一条射线): 基卡顶面 / 前卡顶面 / 地面 y=0
-                    float eyeBase = PlnDepth(camPos, pts[i], baseRd.bounds.max.y);
-                    float eyeFront = PlnDepth(camPos, pts[i], front.bounds.max.y);
-                    float eyeFloor = PlnDepth(camPos, pts[i], 0f);
+                    float eyeBase = PlnDepth(cam, pts[i], baseRd.bounds.max.y);
+                    float eyeFront = PlnDepth(cam, pts[i], front.bounds.max.y);
+                    float eyeFloor = PlnDepth(cam, pts[i], 0f);
                     PortLog.Write(Tag + "深度 " + names[i] + " px=" + px + "," + py
                         + " 眼深=" + rawD.ToString("F3")
                         + " | 该点=" + eyePt.ToString("F3")
@@ -708,8 +709,9 @@ namespace StacklandsPort
         }
 
         // 沿相机射线打到 y=const 平面的交点的眼深; 打不到返回 -1
-        static float PlnDepth(Vector3 camPos, Vector3 target, float planeY)
+        static float PlnDepth(Camera cam, Vector3 target, float planeY)
         {
+            Vector3 camPos = cam.transform.position;
             Vector3 dir = (target - camPos);
             if (Mathf.Abs(dir.y) < 1e-6f) return -1f;
             float t = (planeY - camPos.y) / dir.y;
