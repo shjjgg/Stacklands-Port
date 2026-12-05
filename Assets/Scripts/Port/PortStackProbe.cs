@@ -20,6 +20,8 @@ namespace StacklandsPort
         public static bool Heavy = false;
         // v1.52: 抓帧类取证(Profile/LightDepth 等需要 cam.Render 的那一类), 默认关
         public static bool Framebuffer = false;
+        // v1.53: 隔离渲染判定(零副作用: 只往离屏 RT 里 DrawRenderer, 不进主相机、不动场景对象), 每进程一次
+        public static bool Isolated = true;
     }
 
     public class PortStackProbe : MonoBehaviour
@@ -226,6 +228,98 @@ namespace StacklandsPort
         }
 
 
+        static bool _isolatedDone;
+
+        // v1.53 隔离判定: 把每张卡的 3 个子网格分别用纯色 Unlit 画进离屏 RT(只调 Graphics.ExecuteCommandBuffer,
+        //   不改任何场景对象/材质/相机状态), 再在 3 处取样点上读像素。
+        //   目的: 一次性回答"下层卡的纸面几何到底有没有盖住那条露出来的带子"。
+        void IsolatedDraw(Camera cam, List<Renderer> rds)
+        {
+            if (rds == null || rds.Count < 2) { PortLog.Write(Tag + "隔离判定: 链上不足 2 张, 跳过"); return; }
+            RenderTexture rt = null;
+            Material mat = null;
+            Texture2D tex = null;
+            CommandBuffer cb = new CommandBuffer();
+            try
+            {
+                int w = Mathf.Min(Screen.width, 1280);
+                int h = Mathf.Min(Screen.height, 720);
+                rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+                var sh = Shader.Find("Port/Solid");
+                if (sh == null) { PortLog.Write(Tag + "隔离判定: 找不到 Port/Solid (Resources 未打进包)"); return; }
+                mat = new Material(sh);
+                
+                cb.SetRenderTarget(rt);
+                cb.ClearRenderTarget(true, true, Color.black);
+                cb.SetViewProjectionMatrices(cam.worldToCameraMatrix, cam.projectionMatrix);
+                for (int k = 0; k < rds.Count && k < 3; k++)
+                {
+                    var r = rds[k];
+                    if (r == null) continue;
+                    Color col = (k == 0) ? Color.red : (k == 1 ? Color.green : Color.blue);
+                    mat.SetColor("_Color", col);
+                    int subs = (r is MeshRenderer && r.GetComponent<MeshFilter>() != null && r.GetComponent<MeshFilter>().sharedMesh != null)
+                        ? r.GetComponent<MeshFilter>().sharedMesh.subMeshCount : 1;
+                    for (int si = 0; si < subs; si++)
+                    {
+                        // 子网格用亮度区分: 0=暗 1=中 2=亮, 与卡序号的正色叠加
+                        mat.SetColor("_Color", new Color(col.r, col.g, col.b) * (0.35f + 0.32f * si));
+                        cb.DrawRenderer(r, mat, si);
+                    }
+                    PortLog.Write(Tag + "隔离判定 卡" + k + " 路径=" + PathOf(r.transform) + " subs=" + subs
+                        + " isVisible=" + (r.isVisible ? 1 : 0) + " lossyScale=" + FmtVec(r.transform.lossyScale)
+                        + " 顶点=" + ((r.GetComponent<MeshFilter>() != null && r.GetComponent<MeshFilter>().sharedMesh != null) ? r.GetComponent<MeshFilter>().sharedMesh.vertexCount : -1));
+                }
+                Graphics.ExecuteCommandBuffer(cb);
+
+                tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+                tex.Apply();
+                RenderTexture.active = null;
+                var px = tex.GetPixels();
+                int painted = 0;
+                for (int i = 0; i < px.Length; i++) if (px[i].r > 0.05f || px[i].g > 0.05f || px[i].b > 0.05f) painted++;
+                PortLog.Write(Tag + "隔离判定 RT=" + w + "x" + h + " 着色像素=" + painted + "/" + px.Length);
+
+                for (int k = 0; k < rds.Count && k < 3; k++)
+                {
+                    var b = rds[k].bounds;
+                    // 该卡露出来的那条带子: 紧贴它的 z 顶沿往下 0.06
+                    Vector3 wp = new Vector3(b.center.x, b.center.y, b.max.z - 0.06f);
+                    Vector3 sp = cam.WorldToScreenPoint(wp);
+                    int xx = Mathf.RoundToInt(sp.x * (w / (float)cam.pixelWidth));
+                    int yy = Mathf.RoundToInt(sp.y * (h / (float)cam.pixelHeight));
+                    Color got = tex.GetPixel(xx, yy);
+                    PortLog.Write(Tag + "隔离判定 取样 卡" + k + " 世界=" + FmtVec(wp) + " RT=(" + xx + "," + yy + ") rgb=" + FmtColor(got) + " 判读=" + Verdict(got, k));
+                }
+            }
+            finally
+            {
+                if (tex != null) UnityEngine.Object.Destroy(tex);
+                if (mat != null) UnityEngine.Object.Destroy(mat);
+                if (rt != null) RenderTexture.ReleaseTemporary(rt);
+                cb.Release();
+            }
+        }
+
+        static string Verdict(Color c, int k)
+        {
+            float r = c.r, g = c.g, b = c.b;
+            if (r < 0.05f && g < 0.05f && b < 0.05f) return "无几何(黑)";
+            if (r > g && r > b) return "卡0几何";
+            if (g > r && g > b) return "卡1几何";
+            if (b > r && b > g) return "卡2几何";
+            return "混合/其他";
+        }
+
+        static string PathOf(Transform t)
+        {
+            string s = t.name; Transform p = t.parent;
+            for (int i = 0; i < 4 && p != null; i++) { s = p.name + "/" + s; p = p.parent; }
+            return s;
+        }
+
         // v1.29 两组决定性 A/B(每次叠卡只跑一次, 顺序执行):
         //   A: 把下层卡的卡面材质槽换成纯洋红 Standard(自带自发光) 2 秒
         //      —— 看见洋红条 = 几何与像素管线都在, 只是颜色/深度/光照算错;
@@ -342,6 +436,7 @@ namespace StacklandsPort
             //   默认整段跳过, 只留一条零副作用路径: 用 CommandBuffer 在相机自己的渲染里读深度。
             if (!PortProbeFlags.Heavy)
             {
+                if (PortProbeFlags.Isolated && !_isolatedDone) { _isolatedDone = true; try { IsolatedDraw(cam, rds); } catch (Exception e) { PortLog.Write(Tag + "隔离判定异常 " + e.GetType().Name + " " + e.Message); } }
                 if (PortProbeFlags.Framebuffer) yield return LightDepth(cam, rds);
                 yield break;
             }
