@@ -223,6 +223,13 @@ namespace StacklandsPort
                 // v1.35 每条链只打一次被动剖面(不动物体)
                 // v1.52: 剖面会调 cam.Render 抓帧(每叠一次就多渲一帧, 真机上就是"卡几秒"的来源之一),
                 //   默认关闭, 只保留零成本的被动打印。
+                if (PortProbeFlags.Isolated && !_isolatedDone)
+                {
+                    _isolatedDone = true;
+                    var rl = new List<Renderer>();
+                    var c2 = root; while (c2 != null) { var rr = c2.GetComponent<Renderer>(); if (rr != null) rl.Add(rr); c2 = c2.Child; }
+                    try { IsolatedDraw(Camera.main, rl); } catch (Exception e) { PortLog.Write(Tag + "隔离判定异常 " + e.GetType().Name + " " + e.Message); }
+                }
                 if (PortProbeFlags.Framebuffer) { try { StartCoroutine(Profile(root)); } catch { } }
             }
         }
@@ -436,7 +443,6 @@ namespace StacklandsPort
             //   默认整段跳过, 只留一条零副作用路径: 用 CommandBuffer 在相机自己的渲染里读深度。
             if (!PortProbeFlags.Heavy)
             {
-                if (PortProbeFlags.Isolated && !_isolatedDone) { _isolatedDone = true; try { IsolatedDraw(cam, rds); } catch (Exception e) { PortLog.Write(Tag + "隔离判定异常 " + e.GetType().Name + " " + e.Message); } }
                 if (PortProbeFlags.Framebuffer) yield return LightDepth(cam, rds);
                 yield break;
             }

@@ -319,6 +319,7 @@ namespace StacklandsPort
                 _lastAlign = Time.unscaledTime;
                 int moved = AlignAll();
                 PortLog.Write(Tag + "点击对齐(原生键), 吸附卡牌=" + moved);
+                ShowHint("对齐", "把散落的卡牌吸附到最近的格子。", 5f);
             }
             catch (Exception e)
             {
@@ -327,6 +328,37 @@ namespace StacklandsPort
         }
 
         static float _lastAlign = -999f;
+
+        // v1.54: 触屏没有 hover, 原版 ShowInfoBox 只在 KeyboardMouse/Controller 生效,
+        //   所以点完对齐后主动把左下角信息框(InfoBox)写上功能说明, 停留 5 秒再清掉。
+        Coroutine _hintCo;
+        void ShowHint(string title, string text, float sec)
+        {
+            var gs = GameScreen.instance;
+            if (gs == null || gs.InfoTitle == null || gs.InfoText == null) return;
+            gs.InfoTitle.text = title;
+            gs.InfoText.text = text;
+            if (_hintCo != null) StopCoroutine(_hintCo);
+            _hintCo = StartCoroutine(HintHold(gs, title, sec));
+        }
+
+        System.Collections.IEnumerator HintHold(GameScreen gs, string title, float sec)
+        {
+            float t = 0f;
+            while (t < sec)
+            {
+                t += Time.unscaledDeltaTime;
+                // 被别的逻辑改写就提前收手, 免得跟游戏自己刷新打架
+                if (gs != null && gs.InfoTitle != null && gs.InfoTitle.text != title) break;
+                yield return null;
+            }
+            if (gs != null && gs.InfoTitle != null && gs.InfoTitle.text == title)
+            {
+                gs.InfoTitle.text = "";
+                gs.InfoText.text = "";
+            }
+            _hintCo = null;
+        }
 
         // 只在真正坐在牌桌上时才显示(与 v1.26 同一口径)
         void GateVisibility()
