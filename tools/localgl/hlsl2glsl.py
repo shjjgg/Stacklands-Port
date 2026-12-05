@@ -16,6 +16,8 @@ def convert(src):
     s = re.sub(r'\bfrac\(', 'fract(', s)
     s = re.sub(r'\btex2D\(', 'texture(', s)
     s = re.sub(r'\.\s*texture\(', '.', s)          # 我们去掉了 sampler 的 .texture 调用
+    # rsqrt(x) 在 GLSL 里没有对应内建(以前漏译, 会留下未初始化变量), 展开成 1.0/sqrt(x)
+    s = re.sub(r'\brsqrt\((.*?)\)', r'(1.0/sqrt(\1))', s)
     s = re.sub(r'\bddx\(', 'dFdx(', s)
     s = re.sub(r'\bddy\(', 'dFdy(', s)
     s = re.sub(r'\bstatic\b', '', s)
