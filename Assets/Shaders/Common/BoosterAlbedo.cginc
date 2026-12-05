@@ -52,6 +52,8 @@ float3 BoosterAlbedo(float2 uv, float3 worldPos)
     // L303~L317: 0.11677685/0.88322314 × 0.03/0.97 四边裁切
     float frame = saturate((ux - 0.11677685) / aaU) * saturate((0.88322314 - ux) / aaU)
                 * saturate((uy - 0.03)        / aaV) * saturate((0.97 - uy)       / aaV);
-    // L628~L635: 原版最终再乘 _632 = 0.96*(1-_Foil); _Foil=0 时就是 0.96(整卡压 4%)。
-    return albedo * frame * (0.96 - 0.96 * _Foil);
+    // L628~L635: 原版 _632 = 0.96 - 0.96*_m5.y 是 Unity 的 oneMinusReflectivity,
+    // 由 BRDF(DiffuseAndSpecularFromMetallic) 统一施加一次。v1.69 修正:
+    // 这里原来又乘了一遍 (0.96-0.96*_Foil) → 卡包封面被双重压暗 ~4%(Foil=0 时合计 ~8%)。
+    return albedo * frame;
 }
