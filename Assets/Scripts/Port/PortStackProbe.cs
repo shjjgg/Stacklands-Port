@@ -37,11 +37,42 @@ namespace StacklandsPort
 
         IEnumerator Start()
         {
+            LogDepthFormatOnce();
             while (true)
             {
                 yield return new WaitForSecondsRealtime(1.5f);
                 try { Scan(); } catch (System.Exception e) { PortLog.Write(Tag + "异常 " + e.GetType().Name); }
             }
+        }
+
+        // v1.49: 一次性打印"这台机的深度到底几位 + 相机 near/far"。
+        //   叠卡吞纸面的机理是"卡面离地 0.010 与地板并列进同一档深度", 并列与否完全取决于位数和 near:
+        //   反 Z 深度在 z 处的 1 LSB = z² / (near · 2^bits)。拿到位数和 near 就能把它算死:
+        //     16 位 + near 0.3, z=13 ⇒ 0.0086 m(与 0.010 同档, 就是真凶)
+        //     24 位 ⇒ 3.4e-5 m(差 300 档, 不可能并列)
+        bool _fmtLogged;
+        void LogDepthFormatOnce()
+        {
+            if (_fmtLogged) return;
+            _fmtLogged = true;
+            try
+            {
+                var df = SystemInfo.GetGraphicsFormat(UnityEngine.Experimental.Rendering.DefaultFormat.DepthStencil);
+                PortLog.Write(Tag + "深度格式 DepthStencil=" + df
+                    + " RT.Depth=" + SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.Depth)
+                    + " AA=" + QualitySettings.antiAliasing);
+            }
+            catch (Exception e) { PortLog.Write(Tag + "深度格式 查询异常 " + e.GetType().Name); }
+            try
+            {
+                var cam = Camera.main;
+                if (cam != null)
+                    PortLog.Write(Tag + "相机 " + cam.name + " near=" + cam.nearClipPlane.ToString("F4")
+                        + " far=" + cam.farClipPlane.ToString("F1")
+                        + " fov=" + cam.fieldOfView.ToString("F1")
+                        + " ortho=" + cam.orthographic + " depthMode=" + cam.depthTextureMode);
+            }
+            catch (Exception e) { PortLog.Write(Tag + "相机 查询异常 " + e.GetType().Name); }
         }
 
         // v1.21: 真机现象 —— 叠卡时下层卡的"纸面"整块不见了, 只剩它的名字标签梯子浮在草地上。
