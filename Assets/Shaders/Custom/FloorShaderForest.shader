@@ -90,15 +90,18 @@ Shader "Custom/FloorShaderForest"
                 float  wsi     = _WorldSizeIncrease;
                 float2 halfExt = float2(_Rect.x + wsi, _Rect.z + wsi * 0.58);
                 float  rr      = abs(_Rect.w);                      // _m15.w
-                // 外层 _178: 圆角矩 SDF, 不加膨胀
-                float2 q0 = max(abs(pw) - (halfExt - rr), 0.0);
-                float  d0 = length(q0) + min(max(q0.x, q0.y), 0.0) - rr;
-                // 内层 _192: 三轴与圆角统一 +0.03
-                float2 q1 = max(abs(pw) - (halfExt + 0.03 - (rr + 0.03)), 0.0);
-                float  d1 = length(q1) + min(max(q1.x, q1.y), 0.0) - (rr + 0.03);
+                // v1.69 修正: 原版是 **3D 盒 SDF**(sqrt(max(|x|-hx,0)^2 + max(|y|-hy,0)^2 + max(|z|-hz,0)^2) - r),
+                //   不是圆角矩 SDF。端口原来用 length(max(|p|-(h-r),0)) + min(max(qx,qy),0) - r,
+                //   把圆角半径从"减 r"变成"内缩 h-r", 四角与直边位置整体错 r。
+                // 外层 _178: 盒 SDF(_167/_169/_174)
+                float2 q0 = max(abs(pw) - halfExt, 0.0);
+                float  d0 = length(q0) - rr;
+                // 内层 _193: 三轴与半径统一 +0.03
+                float2 q1 = max(abs(pw) - (halfExt + 0.03), 0.0);
+                float  d1 = length(q1) - (rr + 0.03);
 
                 float s194 = 1.0 - d0;                    // _194 = 1 - _178
-                float s195 = d1;                          // _195 = 1 - _193
+                float s195 = d1;                          // _193=_192 内层盒 SDF; 原版 _195 = 1-_193 = _192, 故此处就是 d1
                 float sel  = (s195 <= 0.5) ? 1.0 : 0.0;   // _198
                 // _208..210 = sel ? (1-_Color) : _Color   (fma 形式, 原版就是取补)
                 float3 base = lerp(_Color.rgb, 1.0 - _Color.rgb, sel);

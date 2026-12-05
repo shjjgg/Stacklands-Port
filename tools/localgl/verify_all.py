@@ -23,6 +23,7 @@ CASES = [
        ref_ov='vec4(_486,_487,_488,1.0)', ref_set=['cb0._m6=1,1,1','cb0._m8=1,1,1','cb0._m10=0,0,0','cb0._m13=0,0,0'],
        por='/tmp/fs_cardtest_mirror.glsl', por_set=['_Color=1,1,1,1','_Color2=1,1,1,1','_IconColor=0,0,0,0','_BorderColor=0,0,0,0','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
   dict(name='FloorShader',
+       plane=9.0,
        ref='shader_extract/glsl_exact/Custom__FloorShader__08_PS.glsl',
        ref_ov='vec4(_313,_314,_315,1.0)',
        ref_set=['cb0._m15=0,0,0,0','cb0._m16=4.3,0,3.2,-0.43','cb0._m6=0.604,0.804,0.596',
@@ -49,6 +50,7 @@ CASES = [
        por_set=['_Color=1,1,1,1','_Color2=0.5,0.5,0.5,1','_IconColor=0,0,0,0','_IconUV=1,1,0,0',
                 '_HasIcon=1','_Foil=0','_WorldSpaceCameraPos=0,0,-6']),
   dict(name='FloorShaderForest',
+       plane=9.0,
        ref='shader_extract/glsl_exact/Custom__FloorShaderForest__08_PS.glsl',
        ref_ov='vec4(_260,_261,_262,1.0)',
        ref_set=['cb0._m14=0,0,0,0','cb0._m15=4.3,0,3.2,-0.43','cb0._m6=0.4,0.6,0.4',
@@ -58,6 +60,7 @@ CASES = [
        por_set=['_WorldSizeIncrease=0','_Color=0.4,0.6,0.4,1','_Color2=0.7,0.9,0.7,1',
                 '_EdgeColor=0,0,0,1','_EdgeThickness=0.06','_Rect=4.3,0,3.2,-0.43']),
   dict(name='FloorShaderIsland',
+       plane=9.0,
        ref='shader_extract/glsl_exact/Custom__FloorShaderIsland__08_PS.glsl',
        ref_ov='vec4(_376,_377,_378,1.0)',
        ref_set=['cb0._m14=0,0,0,0','cb0._m15=4.3,0,3.2,-0.43','cb0._m20=0.2,0.5,0.7',
@@ -81,8 +84,9 @@ rows = []
 for c in CASES:
     a = '/tmp/va_ref.png'; b = '/tmp/va_por.png'
     tex = f" --tex {c['tex']}" if c.get('tex') else ''
-    run(f"{R} {c['ref']} {a} --size {S}{tex} --override \"{c['ref_ov']}\" " + ' '.join(f'--set {s}' for s in c['ref_set']))
-    run(f"{R} {c['por']} {b} --size {S}{tex} " + ' '.join(f'--set {s}' for s in c['por_set']))
+    pl = f" --plane {c['plane']}" if c.get('plane') else ''
+    run(f"{R} {c['ref']} {a} --size {S}{tex}{pl} --override \"{c['ref_ov']}\" " + ' '.join(f'--set {s}' for s in c['ref_set']))
+    run(f"{R} {c['por']} {b} --size {S}{tex}{pl} " + ' '.join(f'--set {s}' for s in c['por_set']))
     out = subprocess.run(f"{D} {a} {b} --out /tmp/va_diff", shell=True, cwd=ROOT, capture_output=True, text=True).stdout
     j = json.loads(out.split('\n')[0])
     rows.append((c['name'], j['mean'], j['p95'], j['max'], j['over12_pct']))

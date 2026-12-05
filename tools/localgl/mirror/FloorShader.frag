@@ -10,10 +10,10 @@ uniform vec4 _EdgeColor; uniform float _EdgeThickness; uniform sampler2D _MainTe
 uniform float _Glossiness; uniform float _Metallic; uniform vec4 _Rect;
 layout(location = 1, component = 0) in vec2 vUv;
 layout(location = 3, component = 0) in vec3 vWorldPos;
-layout(location=0) out vec4 SV_Target;
+layout(location = 0) out vec4 SV_Target;
 float Hash01(float x){ return fract(sin(round(x))*43758.546875)-0.5; }
 vec3 frag(vec2 vUv, vec3 vWorldPos){
-                vec3 wc3 = vec3(0.0);
+                vec3 wc3 = vec4(0,0,0,1).xyz;
                 float pw0x = vWorldPos.x - wc3.x;
                 float pw0z = vWorldPos.z - wc3.z;
                 float n1 = Hash01(pw0x * 600.0);          // _136/_141
@@ -58,4 +58,4 @@ vec3 frag(vec2 vUv, vec3 vWorldPos){
                 
 return albedo;
 }
-void main(){ SV_Target = vec4(frag(vUv,vWorldPos),1.0); }
+void main(){ SV_Target = vec4(frag(vUv, vWorldPos),1.0); }

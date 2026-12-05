@@ -44,7 +44,7 @@ def parse_blocks(src):
         order.append((blockname, inst))
     return sizes, offs, order
 
-def synth_vs(fs_src):
+def synth_vs(fs_src, plane=0.0):
     """按 PS 的 in 声明合成 VS: 第一个 vec2=uv, 后面 vec3 依次=法线/世界坐标。"""
     ins = re.findall(r'layout\(location = (\d+), component = 0\) in (\w+) (\w+);', fs_src)
     outs, body, seen3 = [], [], 0
@@ -54,7 +54,11 @@ def synth_vs(fs_src):
             v = 'uv'
         elif ty == 'vec3':
             seen3 += 1
-            v = 'vec3(0.0, 0.0, 1.0)' if seen3 == 1 else 'vec3(uv * 2.0 - 1.0, 0.0)'
+            if plane:
+                q = 'vec2((uv.x - 0.5) * %.6f, (uv.y - 0.5) * %.6f)' % (plane, plane)
+                v = 'vec3(%s.x, 0.0, %s.y)' % (q, q) if seen3 == 1 else 'vec3(0.0, 0.0, 0.0)'
+            else:
+                v = 'vec3(0.0, 0.0, 1.0)' if seen3 == 1 else 'vec3(uv * 2.0 - 1.0, 0.0)'
         else:
             v = '%s(0.0)' % ty
         body.append('    %s = %s;' % (nm, v))
@@ -70,6 +74,7 @@ def main():
     ap.add_argument('--tex', default=None)
     ap.add_argument('--set', action='append', default=[])
     ap.add_argument('--override', action='append', default=[], help='把 SV_Target 替换成该表达式')
+    ap.add_argument('--plane', type=float, default=0.0, help='首个 vec3 varying 取 uv 平面世界坐标, 参数为总跨度')
     a = ap.parse_args()
     egl_ctx()
     from OpenGL import GL
@@ -82,7 +87,7 @@ def main():
     for ov in a.override:
         fs_src = re.sub(r'SV_Target\.[xyz] = [^;]*;', '', fs_src)
         fs_src = fs_src.replace('SV_Target.w = 1.0;', 'SV_Target = %s;' % ov)
-    vs_src = synth_vs(fs_src)
+    vs_src = synth_vs(fs_src, a.plane)
 
     def mk(src, kind):
         sh = GL.glCreateShader(kind); GL.glShaderSource(sh, src); GL.glCompileShader(sh)

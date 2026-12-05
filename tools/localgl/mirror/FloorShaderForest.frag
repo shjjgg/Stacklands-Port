@@ -21,13 +21,13 @@ vec3 frag(vec2 vUv, vec3 vWp){
                 float  wsi     = _WorldSizeIncrease;
                 vec2 halfExt = vec2(_Rect.x + wsi, _Rect.z + wsi * 0.58);
                 float  rr      = abs(_Rect.w);                      // _m15.w
-                vec2 q0 = max(abs(pw) - (halfExt - rr), 0.0);
-                float  d0 = length(q0) + min(max(q0.x, q0.y), 0.0) - rr;
-                vec2 q1 = max(abs(pw) - (halfExt + 0.03 - (rr + 0.03)), 0.0);
-                float  d1 = length(q1) + min(max(q1.x, q1.y), 0.0) - (rr + 0.03);
+                vec2 q0 = max(abs(pw) - halfExt, 0.0);
+                float  d0 = length(q0) - rr;
+                vec2 q1 = max(abs(pw) - (halfExt + 0.03), 0.0);
+                float  d1 = length(q1) - (rr + 0.03);
 
                 float s194 = 1.0 - d0;                    // _194 = 1 - _178
-                float s195 = d1;                          // _195 = 1 - _193
+                float s195 = d1;                          // _193=_192 内层盒 SDF; 原版 _195 = 1-_193 = _192, 故此处就是 d1
                 float sel  = (s195 <= 0.5) ? 1.0 : 0.0;   // _198
                 vec3 base = mix(_Color.rgb, 1.0 - _Color.rgb, sel);
 
