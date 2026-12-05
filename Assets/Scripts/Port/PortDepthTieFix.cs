@@ -41,6 +41,15 @@ namespace StacklandsPort
 
         IEnumerator Start()
         {
+            // v1.52: 停用。真机日志(v1.50)证明深度是 D24_UNorm_S8_UInt、near=0.3, z≈10m 处
+            //   1 LSB ≈ 5e-6 m, 卡离地 0.010 有上千档余量 —— 根本不可能"并列", 这条假设作废;
+            //   且地板顶面 y=-0.028 比卡面 0.010 还低, 几何上也压不住卡。恢复原版队列。
+            PortLog.Write(Tag + "已停用(v1.52: D24 深度不可能并列, 地板 y=-0.028 在卡下方)");
+            yield break;
+        }
+
+        IEnumerator StartDisabled()
+        {
             // 立刻先做一次(开局地板就能被压到卡片之前), 之后自适应降频:
             // 前 20 次仍 1s 一次(场景内新渲染器可能陆续出现), 之后降到 10s 一次,
             // 避免每秒扫全场 MeshRenderer 造成买包/缩放的微卡顿。

@@ -18,6 +18,8 @@ namespace StacklandsPort
     public static class PortProbeFlags
     {
         public static bool Heavy = false;
+        // v1.52: 抓帧类取证(Profile/LightDepth 等需要 cam.Render 的那一类), 默认关
+        public static bool Framebuffer = false;
     }
 
     public class PortStackProbe : MonoBehaviour
@@ -217,7 +219,9 @@ namespace StacklandsPort
                 }
 
                 // v1.35 每条链只打一次被动剖面(不动物体)
-                try { StartCoroutine(Profile(root)); } catch { }
+                // v1.52: 剖面会调 cam.Render 抓帧(每叠一次就多渲一帧, 真机上就是"卡几秒"的来源之一),
+                //   默认关闭, 只保留零成本的被动打印。
+                if (PortProbeFlags.Framebuffer) { try { StartCoroutine(Profile(root)); } catch { } }
             }
         }
 
@@ -338,7 +342,7 @@ namespace StacklandsPort
             //   默认整段跳过, 只留一条零副作用路径: 用 CommandBuffer 在相机自己的渲染里读深度。
             if (!PortProbeFlags.Heavy)
             {
-                yield return LightDepth(cam, rds);
+                if (PortProbeFlags.Framebuffer) yield return LightDepth(cam, rds);
                 yield break;
             }
 

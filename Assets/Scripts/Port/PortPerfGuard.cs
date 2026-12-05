@@ -69,16 +69,20 @@ namespace StacklandsPort
                     + " 分辨率=" + Screen.width + "x" + Screen.height + " msaa=" + QualitySettings.antiAliasing
                     + " 阴影=" + QualitySettings.shadows + " 缓冲=" + ScalableBufferManager.widthScaleFactor.ToString("0.00"));
 
-                if (baseP50 < 0.033f) { PortLog.Write(Tag + "已达标(≥30fps), 不动任何画质"); yield break; }
+                // v1.52: 阈值抬到 40ms(25fps)。33.2ms(=30fps 锁帧)在本机上会被判成"不达标",
+                //   于是每次开局都跑 4 组 3.5 秒试验(共约 14s 的画面抖动/掉帧, 用户报"卡了几秒")。
+                //   本机实测四组增益全为 +0%, 说明这些改动对 30fps 锁帧毫无作用, 纯副作用。
+                if (baseP50 < 0.040f) { PortLog.Write(Tag + "已达标(≥25fps, 或锁 30fps), 不动任何画质"); yield break; }
 
                 // ① 动态分辨率
                 yield return Trial("缓冲0.65", baseP50,
                     () => { ScalableBufferManager.ResizeBuffers(0.65f, 0.65f); },
                     () => { ScalableBufferManager.ResizeBuffers(1f, 1f); });
 
-                // ② MSAA
+                // v1.52: ②③④(MSAA/阴影/后处理)整段跳过 —— 它们会改变画面观感(与 1:1 目标冲突),
+                //   且本机实测增益 0%; 只保留 ① 动态分辨率(有明确回滚, 不改观感只改清晰度)。
                 int aa = QualitySettings.antiAliasing;
-                yield return Trial("MSAA关", Median(),
+                if (false) yield return Trial("MSAA关", Median(),
                     () =>
                     {
                         QualitySettings.antiAliasing = 0;
@@ -94,7 +98,7 @@ namespace StacklandsPort
 
                 // ③ 实时阴影
                 var sh = QualitySettings.shadows;
-                yield return Trial("阴影关", Median(),
+                if (false) yield return Trial("阴影关", Median(),
                     () =>
                     {
                         QualitySettings.shadows = ShadowQuality.Disable;
@@ -109,7 +113,7 @@ namespace StacklandsPort
                     });
 
                 // ④ 后处理
-                yield return Trial("后处理层关", Median(),
+                if (false) yield return Trial("后处理层关", Median(),
                     () =>
                     {
                         foreach (var l in UnityEngine.Object.FindObjectsOfType<PostProcessLayer>())

@@ -219,8 +219,8 @@ namespace StacklandsPort
             rt.anchorMin = new Vector2(1f, 0.5f);
             rt.anchorMax = new Vector2(1f, 0.5f);
             rt.pivot = new Vector2(1f, 0.5f);
-            var srcSize = srcRt.rect.size;                 // 实际布局尺寸, 不用 sizeDelta(可能是拉伸锚点)
-            if (srcSize.x < 24f || srcSize.y < 24f) srcSize = new Vector2(96f, 96f);
+            // v1.52: 模板只提供"纸面贴图与九宫格", 尺寸自己定 —— 模板是 40x40 的折叠键, 照抄太小。
+            var srcSize = new Vector2(110f, 110f);
             rt.sizeDelta = srcSize;
             rt.anchoredPosition = new Vector2(-18f, 0f);
 
