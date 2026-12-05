@@ -402,6 +402,26 @@ namespace StacklandsPort
                       .Append(" vis=").Append(m.isVisible ? 1 : 0).Append(" en=").Append(m.enabled ? 1 : 0)
                       .Append(" pos=").Append(FmtVec(b.center));
                     PortLog.Write(sb.ToString());
+                    // v1.56: 沿 z 轴整条轮廓扫描(每条卡 24 点), P=有东西(纸) .=地板
+                    {
+                        var sbz = new StringBuilder();
+                        int npz = 24;
+                        for (int j = 0; j < npz; j++)
+                        {
+                            float t = j / (float)(npz - 1);
+                            float zz = Mathf.Lerp(b.max.z - 0.02f, b.min.z + 0.02f, t);
+                            Vector3 pz = new Vector3(b.center.x, b.center.y, zz);
+                            Vector3 sz = cam.WorldToScreenPoint(pz);
+                            if (sz.z <= 0f) { sbz.Append('?'); continue; }
+                            int zx = Mathf.Clamp(Mathf.RoundToInt(sz.x * (w / (float)cam.pixelWidth)), 0, w - 1);
+                            int zy = Mathf.Clamp(Mathf.RoundToInt(sz.y * (h / (float)cam.pixelHeight)), 0, h - 1);
+                            Color cc = texA.GetPixel(zx, zy);
+                            bool fl2 = (Mathf.Abs(cc.r - bg.r) < 0.02f && Mathf.Abs(cc.g - bg.g) < 0.02f && Mathf.Abs(cc.b - bg.b) < 0.02f);
+                            sbz.Append(fl2 ? '.' : 'P');
+                        }
+                        PortLog.Write(Tag + "严格抓取 卡" + i + " " + nm + " 轮廓z(上→下)=" + sbz.ToString()
+                            + " z范围=" + (b.max.z - 0.02f).ToString("F3") + ".." + (b.min.z + 0.02f).ToString("F3"));
+                    }
                     for (int k = 0; k < 3; k++)
                     {
                         Vector3 sp = cam.WorldToScreenPoint(wp[k]);
