@@ -625,6 +625,58 @@ namespace StacklandsPort
                     + front.bounds.max.z.ToString("F3") + " 基卡顶y=" + baseRd.bounds.max.y.ToString("F3")
                     + " 前卡顶y=" + front.bounds.max.y.ToString("F3") + " 层数=" + rds.Count);
                 Vector3 camPos = cam.transform.position;
+
+                // v1.46: 先把"地板到底在哪一层高度"报出来 —— 草地板是 Custom/FloorShader 的大面,
+                //   如果它比卡面还高, 下层卡就是被它整块盖掉(现象: 只剩最前面那张有纸面)。
+                try
+                {
+                    var wm2 = WorldManager.instance;
+                    if (wm2 != null)
+                    {
+                        var board = wm2.CurrentBoard;
+                        if (board != null)
+                        {
+                            PortLog.Write(Tag + "深度 板=" + board.name + " pos=" + board.transform.position.ToString("F3")
+                                + " scale=" + board.transform.lossyScale.ToString("F3"));
+                            foreach (var r in board.GetComponentsInChildren<Renderer>(true))
+                            {
+                                if (r == null || !r.enabled) continue;
+                                var shn = r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "?";
+                                if (!shn.Contains("FloorShader")) continue;
+                                var b2 = r.bounds;
+                                PortLog.Write(Tag + "深度 地板 " + r.name + " sh=" + shn
+                                    + " y=" + b2.min.y.ToString("F3") + "~" + b2.max.y.ToString("F3")
+                                    + " bounds=" + b2.size.ToString("F2") + " center=" + b2.center.ToString("F2"));
+                            }
+                        }
+                    }
+                }
+                catch (Exception e) { PortLog.Write(Tag + "深度 地板查询异常 " + e.GetType().Name); }
+
+                // 同一条射线做一次物理查询: 谁在最近处(有碰撞体的), 名字+距离直接点名遮挡者
+                try
+                {
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var vp0 = cam.WorldToViewportPoint(pts[i]);
+                        var ray = cam.ViewportPointToRay(new Vector3(vp0.x, vp0.y, 0f));
+                        var hits = Physics.RaycastAll(ray, 100f);
+                        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                        var sb = new System.Text.StringBuilder();
+                        sb.Append(Tag).Append("深度 射线 ").Append(names[i]).Append(" 命中=").Append(hits.Length);
+                        int kk = 0;
+                        foreach (var h in hits)
+                        {
+                            if (kk++ >= 4) break;
+                            sb.Append(" | ").Append(h.collider.name)
+                              .Append(" d=").Append(h.distance.ToString("F3"))
+                              .Append(" y=").Append(h.point.y.ToString("F3"));
+                        }
+                        PortLog.Write(sb.ToString());
+                    }
+                }
+                catch (Exception e) { PortLog.Write(Tag + "深度 射线异常 " + e.GetType().Name); }
+
                 for (int i = 0; i < pts.Length; i++)
                 {
                     var vp = cam.WorldToViewportPoint(pts[i]);
