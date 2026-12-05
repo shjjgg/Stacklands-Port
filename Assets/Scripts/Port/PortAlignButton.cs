@@ -29,8 +29,6 @@ namespace StacklandsPort
         Sprite _icon;
         GameObject _go;
         RectTransform _srcRt;
-        float _pitch;
-        bool _viaWorld;      // 模板按钮在 LayoutGroup 里: 我们挂到外层并按世界坐标跟位
         bool _built;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -147,36 +145,23 @@ namespace StacklandsPort
             // 已存在就复用
             if (_go != null) { _go.SetActive(true); return true; }
 
-            bool inLayout = srcRt.parent.GetComponent<LayoutGroup>() != null;
-            var host = inLayout ? srcRt.parent.parent : srcRt.parent;
+            // v1.48: 不再"跟着模板按钮锚点走" —— 那样会跟着模板跑到右上角。
+            //   现在固定锚在 HUD 画布右下/右缘中部(与原版右侧按钮列同一条竖线), 尺寸与模板一致。
+            var host = srcRt.parent;                       // 仍在原版 HUD 画布内: 缩放/安全区全沿用
             var go = new GameObject("PortAlignButton");
-            go.transform.SetParent(host != null ? host : srcRt.parent, false);
+            go.transform.SetParent(host, false);
             var rt = go.AddComponent<RectTransform>();
-            rt.anchorMin = srcRt.anchorMin;
-            rt.anchorMax = srcRt.anchorMax;
-            rt.pivot = srcRt.pivot;
-            rt.sizeDelta = srcRt.sizeDelta;
             rt.localScale = Vector3.one;
             rt.localRotation = Quaternion.identity;
+            rt.anchorMin = new Vector2(1f, 0.5f);
+            rt.anchorMax = new Vector2(1f, 0.5f);
+            rt.pivot = new Vector2(1f, 0.5f);
+            rt.sizeDelta = srcRt.sizeDelta;
+            rt.anchoredPosition = new Vector2(-24f, 0f);
 
-            // 位置: 与模板按钮同基准, 沿"同一排/同一列"的间距挪一格
-            float pitch = 0f;
-            foreach (Transform sib in srcRt.parent)
-            {
-                if (sib == srcRt) continue;
-                var sibRt = sib as RectTransform;
-                if (sibRt == null) continue;
-                if (sib.GetComponent<CustomButton>() == null) continue;
-                float dx = sibRt.anchoredPosition.x - srcRt.anchoredPosition.x;
-                if (Mathf.Abs(dx) > 1f) { pitch = Mathf.Abs(dx); break; }
-            }
-            if (pitch <= 1f) pitch = srcRt.rect.width + 8f;
-            var pos = srcRt.anchoredPosition;
-            // 贴右缘的按钮(锚点 x=1)朝屏幕内侧挪一格; 贴左缘的朝内侧挪也同理, 用锚点方向决定符号
-            float signInward = (srcRt.anchorMin.x >= 0.5f) ? -1f : 1f;
-            pos.x = srcRt.anchoredPosition.x + signInward * pitch;
-            pos.y = srcRt.anchoredPosition.y;
-            rt.anchoredPosition = pos;
+            // 若模板在 LayoutGroup 里, 给个 ignoreLayout, 免得布局把我们挪走/被我们挤动
+            var le = go.AddComponent<LayoutElement>();
+            le.ignoreLayout = true;
 
             var img = go.AddComponent<Image>();
             img.sprite = srcImg.sprite;
@@ -229,8 +214,6 @@ namespace StacklandsPort
             _go = go;
             _btn = cb;
             _srcRt = srcRt;
-            _pitch = pitch;
-            _viaWorld = inLayout;
             PortLog.Write(Tag + "已建 原生对齐键: 模板=" + src.name
                 + " sprite=" + (srcImg.sprite != null ? srcImg.sprite.name : "无")
                 + " size=" + rt.sizeDelta.x.ToString("F0") + "x" + rt.sizeDelta.y.ToString("F0")
@@ -239,16 +222,22 @@ namespace StacklandsPort
             return true;
         }
 
-        // 模板按钮若被 LayoutGroup 管着, 我们挂在外层并按世界坐标跟位, 保证始终贴在它左侧一格
+        // v1.48: 落点自检 —— 每 2s 打一次按钮的屏幕矩形, 日志里能直接核对它到底在哪
         void Follow()
         {
-            if (!_viaWorld || _srcRt == null || _go == null) return;
+            if (_go == null) return;
+            if (Time.unscaledTime - _lastPosLog < 2f) return;
+            _lastPosLog = Time.unscaledTime;
             var rt = _go.transform as RectTransform;
             if (rt == null) return;
-            var cv = _srcRt.GetComponentInParent<Canvas>();
-            float sf = cv != null ? cv.scaleFactor : 1f;
-            rt.position = _srcRt.position - new Vector3(_pitch * sf, 0f, 0f);
+            var corners = new Vector3[4];
+            rt.GetWorldCorners(corners);
+            PortLog.Write(Tag + "落点 屏幕=" + Screen.width + "x" + Screen.height
+                + " 按钮世界=" + corners[0].ToString("F0") + "~" + corners[2].ToString("F0")
+                + " active=" + _go.activeSelf + " anchor=" + rt.anchorMin + " pos=" + rt.anchoredPosition.ToString("F0"));
         }
+
+        float _lastPosLog = -999f;
 
         void OnClicked()
         {
@@ -288,12 +277,25 @@ namespace StacklandsPort
             var wm = WorldManager.instance;
             if (wm == null) return 0;
             int n = 0;
+            // v1.48: 算式自证 —— 原版 WorldManager.SnapCardsToGrid 就是
+            //   x = RoundToInt(x / GridWidth) * GridWidth, z = RoundToInt(z / GridHeight) * GridHeight
+            //   这里把前 3 张的"当前坐标 → 期望吸附点"原样算出来打进日志, 事后可逐值核对;
+            //   真正落地仍然只调原版函数本身, 不自己写第二套逻辑。
             try
             {
                 foreach (var c in wm.AllCards)
                 {
                     if (c == null || c.HasParent || c.CardData is Mob) continue;
                     n++;
+                    if (n <= 3)
+                    {
+                        var p = c.transform.position;
+                        float ex = Mathf.RoundToInt(p.x / wm.GridWidth) * wm.GridWidth;
+                        float ez = Mathf.RoundToInt(p.z / wm.GridHeight) * wm.GridHeight;
+                        PortLog.Write(Tag + "吸附自证 卡" + n + " 前=(" + p.x.ToString("F3") + ","
+                            + p.z.ToString("F3") + ") 期望=(" + ex.ToString("F3") + "," + ez.ToString("F3")
+                            + ") 格=" + wm.GridWidth.ToString("F2") + "/" + wm.GridHeight.ToString("F2"));
+                    }
                 }
             }
             catch { }
