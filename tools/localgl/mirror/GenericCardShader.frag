@@ -10,7 +10,7 @@ void main()
 {
     float vy0 = (TEXCOORD.y - 0.5) * 0.33333334;
     float aa  = max(abs(dFdx(vy0)) + abs(dFdy(vy0)), 1e-5);
-    float h1  = HashSpan(TEXCOORD.y * 150.0);
+    float h1  = HashSpan((TEXCOORD.y - 0.5) * 150.0);   // _165 = (uv-0.5)*150, 不是 uv*150
     float ux  = TEXCOORD.x + h1 * 0.005;
     float h2  = HashSpan(ux * 150.0);
     float vy  = vy0 + h2 * 0.0016666667;

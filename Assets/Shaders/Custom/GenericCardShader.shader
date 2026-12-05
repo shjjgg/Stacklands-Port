@@ -51,7 +51,7 @@ Shader "Custom/GenericCardShader"
                 // L163/L164: v 先做 (uv.y-0.5)*0.33333 压缩, x 保持原 uv
                 float  vy0 = (i.uv.y - 0.5) * 0.33333334;
                 float  aa  = max(abs(ddx(vy0)) + abs(ddy(vy0)), 1e-5);   // L170 (抖动前)
-                float  h1  = HashSpan(i.uv.y * 150.0);                    // L173~L175
+                float  h1  = HashSpan((i.uv.y - 0.5) * 150.0);             // L165/L173~L175 相位是 (uv-0.5)*150
                 float  ux  = i.uv.x + h1 * 0.005;                          // L178
                 float  h2  = HashSpan(ux * 150.0);                         // L179~L184
                 float  vy  = vy0 + h2 * 0.0016666667;                      // L200
@@ -106,7 +106,7 @@ Shader "Custom/GenericCardShader"
                 // 与主 pass 同一 albedo 算式(附加光 pass 的原版同族)
                 float  vy0 = (i.uv.y - 0.5) * 0.33333334;
                 float  aa  = max(abs(ddx(vy0)) + abs(ddy(vy0)), 1e-5);
-                float  ux  = i.uv.x + (frac(sin(round(i.uv.y * 150.0)) * 43758.546875) - 0.5) * 0.005;
+                float  ux  = i.uv.x + (frac(sin(round((i.uv.y - 0.5) * 150.0)) * 43758.546875) - 0.5) * 0.005;
                 float  vy  = vy0 + (frac(sin(round(ux * 150.0)) * 43758.546875) - 0.5) * 0.0016666667;
                 float2 halfSize = float2(_Size.x - _BorderThickness, _Size.y - _BorderThickness);
                 float  k = min(length(max(float2(abs(ux) - halfSize.x, abs(vy) - halfSize.y), 0.0)) / aa, 1.0);
