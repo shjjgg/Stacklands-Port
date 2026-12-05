@@ -333,8 +333,9 @@ namespace StacklandsPort
             PortLog.Write(Tag + "严格抓取: 场景里可见 Card renderer=" + mrs.Count);
             if (mrs.Count == 0) return;
 
-            RenderTexture rtA = null, rtB = null;
-            Texture2D texA = null, texB = null;
+            RenderTexture rtA = null, rtB = null, rtC = null;
+            Texture2D texA = null, texB = null, texC = null;
+            var others = new List<MeshRenderer>();
             Material mat = null;
             CommandBuffer cb = new CommandBuffer();
             RenderTexture prev = cam.targetTexture;
@@ -381,6 +382,25 @@ namespace StacklandsPort
                 texB.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
                 texB.Apply();
                 RenderTexture.active = null;
+
+                // v1.57: 关掉除卡之外所有 MeshRenderer 再抓一帧 => 顶带若有"纸"就是被地板盖, 若仍是背景就是卡自己没写
+                foreach (var mr2 in UnityEngine.Object.FindObjectsOfType<MeshRenderer>())
+                {
+                    if (mr2 == null || !mr2.enabled || !mr2.gameObject.activeInHierarchy) continue;
+                    if (mrs.Contains(mr2)) continue;
+                    mr2.enabled = false; others.Add(mr2);
+                }
+                PortLog.Write(Tag + "严格抓取 只留卡: 关掉非卡 MeshRenderer=" + others.Count);
+                rtC = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+                cam.targetTexture = rtC; cam.Render(); cam.targetTexture = prev;
+                texC = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                RenderTexture.active = rtC;
+                texC.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+                texC.Apply();
+                RenderTexture.active = null;
+                foreach (var mr2 in others) if (mr2 != null) mr2.enabled = true;
+                others.Clear();
+                Color bgC = texA.GetPixel(2, 2);
 
                 for (int i = 0; i < mrs.Count && i < 24; i++)
                 {
@@ -434,8 +454,12 @@ namespace StacklandsPort
                         bool isFloor = (Mathf.Abs(real.r - bg.r) < 0.02f && Mathf.Abs(real.g - bg.g) < 0.02f && Mathf.Abs(real.b - bg.b) < 0.02f);
                         bool hasGeo = iso.r > 0.02f || iso.g > 0.02f;
                         string q4 = hasGeo ? (isFloor ? "有几何/实帧是地板(被丢弃或被挡)" : "有几何/实帧有纸(正常)") : (isFloor ? "无几何/实帧地板(根本没提交)" : "无几何/实帧有东西(别的物体)");
+                        Color onlyC = texC.GetPixel(xx, yy);
+                        bool cIsBg = (Mathf.Abs(onlyC.r - bgC.r) < 0.02f && Mathf.Abs(onlyC.g - bgC.g) < 0.02f && Mathf.Abs(onlyC.b - bgC.b) < 0.02f);
                         PortLog.Write(Tag + "严格抓取 卡" + i + " " + nm + " " + tagpt[k]
-                            + " RT=(" + xx + "," + yy + ") 实帧=" + FmtColor(real) + " 隔离=" + FmtColor(iso) + " 判=" + q4);
+                            + " RT=(" + xx + "," + yy + ") 实帧=" + FmtColor(real) + " 隔离=" + FmtColor(iso)
+                            + " 只留卡=" + FmtColor(onlyC) + (cIsBg ? "(卡自己没写)" : "(卡有写!被地板盖)")
+                            + " 判=" + q4);
                     }
                 }
             }
@@ -444,9 +468,11 @@ namespace StacklandsPort
                 cam.targetTexture = prev;
                 if (texA != null) UnityEngine.Object.Destroy(texA);
                 if (texB != null) UnityEngine.Object.Destroy(texB);
+                if (texC != null) UnityEngine.Object.Destroy(texC);
                 if (mat != null) UnityEngine.Object.Destroy(mat);
                 if (rtA != null) RenderTexture.ReleaseTemporary(rtA);
                 if (rtB != null) RenderTexture.ReleaseTemporary(rtB);
+                if (rtC != null) RenderTexture.ReleaseTemporary(rtC);
                 cb.Release();
                 RenderTexture.active = null;
             }
