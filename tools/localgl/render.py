@@ -87,6 +87,13 @@ def main():
     for ov in a.override:
         fs_src = re.sub(r'SV_Target\.[xyz] = [^;]*;', '', fs_src)
         fs_src = fs_src.replace('SV_Target.w = 1.0;', 'SV_Target = %s;' % ov)
+        # 端口 mirror 是 `vec3 frag(...) { ... return albedo; }`，中间量在函数内，
+        # 只能靠替换 return 语句来截取(之前 --override 对 mirror 静默失效就是这个原因)。
+        if 'return albedo;' in fs_src:
+            expr = ov.strip()
+            if expr.startswith('vec4('):
+                expr = '(%s).rgb' % expr
+            fs_src = fs_src.replace('return albedo;', 'return %s;' % expr)
     vs_src = synth_vs(fs_src, a.plane)
 
     def mk(src, kind):

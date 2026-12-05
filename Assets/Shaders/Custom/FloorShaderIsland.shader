@@ -130,13 +130,15 @@ Shader "Custom/FloorShaderIsland"
                 // ---- L248~L264: 第二圈(半径 0.5), 命中后取**补色** 1-c ----
                 float3 qb = float3(max(wxs - (halfB.x + 0.7), 0.0), qy, max(wzs - (halfB.y + 0.7), 0.0));
                 float  dB = length(qb) - 0.5;                          // _254
-                float  bB = (dB <= 0.5) ? 1.0 : 0.0;                   // _258
+                // v1.69 修正: 原版 _258 是 (sqrt(q·q) <= 0.5), 端口写成 (dB <= 0.5) 而 dB 已经减过 0.5,
+                //   等于判定半径放大了一倍(<=1.0)。环 2/环 3 都犯了这个错, 板外被环色/面板色铺满。
+                float  bB = (dB <= 0.0) ? 1.0 : 0.0;                   // _258
                 float3 cB = lerp(cA, 1.0 - cA, bB);                     // _262~264
 
                 // ---- L265~L286: 第三圈(半径 0.5), 命中取 _FaceColor(_m7) ----
                 float3 qc = float3(max(wxs - (halfB.x + 0.6), 0.0), qy, max(wzs - (halfB.y + 0.6), 0.0));
                 float  dC = length(qc) - 0.5;                          // _271~273
-                float  bC = (dC <= 0.5) ? 1.0 : 0.0;                   // _275
+                float  bC = (dC <= 0.0) ? 1.0 : 0.0;                   // _275
                 float3 cC = lerp(cB, _FaceColor.rgb, bC);               // _284~286
 
                 // ---- L287~L295: 内层覆盖率 d1<=0.5 时再取补色 ----
