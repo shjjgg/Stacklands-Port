@@ -133,6 +133,7 @@ Shader "Custom/EnergyCableShader"
                 float s40   = sin(arc * 40.0);
                 float dCirc = length(p - _End.xy) - 0.03;
                 float dWave = abs(best + s40 * 0.02);
+                float dWave2 = abs(best - s40 * 0.02);                     // _325: 减号相位
                 float d     = (_DrawCircle > 0.5) ? min(dCirc, dWave) : dWave;
                 float aa    = abs(ddy(d)) + abs(ddx(d));
 
@@ -140,18 +141,20 @@ Shader "Custom/EnergyCableShader"
                 float cov1  = SdfBand(d, r1, aa);
                 float4 colA = lerp(_Color, _OutlineColor, cov1);
 
-                bool  pulse = (0.5 - d * 40.0) < cos(arc * 40.0);
+                bool  pulse = (-0.5 - d * 40.0) < cos(arc * 40.0);         // _299
                 float covL  = SdfBand(d, _LineThickness, aa);
                 float4 colB = pulse ? lerp(colA, _Color, covL) : colA;
 
                 float r2    = _OutlineThickness * 2.0 + _LineThickness;
-                float cov2  = SdfBand(dWave, r2, aa);
+                float cov2  = SdfBand(dWave2, r2, aa);
                 float4 colC = lerp(colB, _OutlineColor, cov2);
-                float cov3  = cov2 * cov1;
+                float cov3  = cov2 * SdfBand(d, r2, aa);                   // _337.._340
 
                 bool behind = _IsBehind < 0.5;
-                float fade  = behind ? (1.0 - cov3) : (1.0 - cov1);
-                return float4(colC.rgb * fade, colC.a * fade);
+                if (!behind)                                               // _349.._352
+                    return float4(lerp(_Color.rgb, _OutlineColor.rgb, covL) * (1.0 - cov1), 1.0);
+                float fade  = 1.0 - cov3;
+                return float4(colC.rgb * fade, 1.0);
             }
             ENDCG
         }

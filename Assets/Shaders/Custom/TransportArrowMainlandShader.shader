@@ -183,7 +183,8 @@ Shader "Custom/TransportArrowMainlandShader"
                 float d, arc;
                 MainlandPolyline(p, _Start.xy, _Middle.xy, _End.xy, d, arc);
 
-                float aa = abs(ddy(d)) + abs(ddx(d));
+                float a = abs(d);                                // _210
+                float aa = abs(ddy(a)) + abs(ddx(a));            // _215
                 bool behind = _IsBehind > 0.5;
 
                 float d125   = d * 125.0f;
