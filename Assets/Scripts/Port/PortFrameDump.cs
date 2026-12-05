@@ -82,6 +82,7 @@ public class PortFrameDump : MonoBehaviour
         _slot = (_slot + 1) % Keep;
 
         // ---- 同一帧的卡状态表 ----
+        PortCardIconUv.CardUvHook.ResetCalls();
         var cards = wm.AllCards;
         PortLog.Write("[FrameDump] slot=" + path.Substring(path.Length - 11) + " " + w + "x" + h +
                       " cards=" + cards.Count + " cam=" + cam.pixelWidth + "x" + cam.pixelHeight +
@@ -108,6 +109,10 @@ public class PortFrameDump : MonoBehaviour
                       " a=" + cc.w.ToString("F2") + " dmg=" + pb.GetFloat("_Damaged").ToString("F2");
             }
             Vector3 sp = cam.WorldToScreenPoint(c.transform.position);
+            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            bool inF = cr != null && GeometryUtility.TestPlanesAABB(planes, cr.bounds);
+            string bnd = cr == null ? "-" : (cr.bounds.size.x.ToString("F2") + "x" + cr.bounds.size.y.ToString("F2") + "x" + cr.bounds.size.z.ToString("F2"));
+            string lsc = cr == null ? "-" : cr.transform.lossyScale.x.ToString("F2");
             PortLog.Write("[FrameDump] 卡" + i + " " + (c.CardData != null ? c.CardData.Name : "?") +
                           " pos=" + c.transform.position.x.ToString("F2") + "," + c.transform.position.y.ToString("F3") + "," + c.transform.position.z.ToString("F2") +
                           " scl=" + c.transform.localScale.x.ToString("F2") +
@@ -116,6 +121,9 @@ public class PortFrameDump : MonoBehaviour
                           " pst=" + (c.Parent != null ? c.Parent.CardData.Name : "-") +
                           " wrk=" + c.IsWorking + " eq=" + c.IsEquipped + " inv=" + c.ShowInventory +
                           " scr=" + Mathf.RoundToInt(sp.x) + "," + Mathf.RoundToInt(sp.y) +
+                          " view=" + sp.z.ToString("F2") + " isvis=" + (cr != null && cr.isVisible) +
+                          " inF=" + inF + " wr=" + PortCardIconUv.CardUvHook.CallsOf(c.GetInstanceID()) +
+                          " bnd=" + bnd + " lsc=" + lsc +
                           " | " + mats + "| " + col);
         }
     }

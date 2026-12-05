@@ -97,9 +97,20 @@ namespace StacklandsPort
     {
         static readonly MaterialPropertyBlock _pb = new MaterialPropertyBlock();
 
+        // v1.64 取证: Unity 到底有没有把这个 renderer 交给绘制(OnWillRenderObject 被调用即说明过了剔除)
+        static readonly Dictionary<int, int> _calls = new Dictionary<int, int>();
+        public static int CallsOf(int cardId) { int v; return _calls.TryGetValue(cardId, out v) ? v : 0; }
+        public static void ResetCalls() { _calls.Clear(); }
+
         void OnWillRenderObject()
         {
-            var c = GetComponentInParent<GameCard>();
+            var c0 = GetComponentInParent<GameCard>();
+            if (c0 != null)
+            {
+                int id0 = c0.GetInstanceID();
+                int n0; _calls.TryGetValue(id0, out n0); _calls[id0] = n0 + 1;
+            }
+            var c = c0;
             if (c == null || c.IconRenderer == null || c.CardRenderer == null) return;
             var sp = c.IconRenderer.sprite;
             if (sp == null) return;
