@@ -84,7 +84,7 @@ Shader "Custom/TransportArrowMainlandShader"
                     if (abs(dist) < abs(best)) { best = dist; arc = acc + t * len; }
                     acc += len;
                 }
-                dOut = abs(best);
+                dOut = best;   // v1.69 修正: 原版 _236/_238 用的是**带符号**距离(_134), 之前在这里就 abs 了
                 arcOut = arc;
             }
 
@@ -94,10 +94,11 @@ Shader "Custom/TransportArrowMainlandShader"
                 float d, arc;
                 MainlandPolyline(p, _Start.xy, _Middle.xy, _End.xy, d, arc);
 
-                float aa = abs(ddy(d)) + abs(ddx(d));            // _215
+                float a = abs(d);                                // _210
+                float aa = abs(ddy(a)) + abs(ddx(a));            // _215
                 bool behind = _IsBehind > 0.5;                   // _218
 
-                float d125   = d * 125.0f;                       // _236
+                float d125   = d * 125.0f;                       // _236  (带符号, 与原版一致)
                 float arc125 = arc * 125.0f;                     // _237
                 float h1 = SdfFractSin(d * 31250.0f) * _CircleNoise;      // _243/_246
                 float u1 = arc125 + h1 * 0.005f;                          // _247
@@ -109,11 +110,11 @@ Shader "Custom/TransportArrowMainlandShader"
                 float4 tgt = behind ? _OutlineColor : _OutlineColor;               // _m16/_m5
 
                 float r1   = _OutlineThickness + _LineThickness;                   // _279
-                float cov1 = SdfBand(d, r1, aa);                                   // _286
+                float cov1 = SdfBand(a, r1, aa);                                   // _286
                 float4 col2 = lerp(col, tgt, cov1);                                // _307.._310
 
                 float r2   = _OutlineThickness * 2.0f + _LineThickness;            // _311
-                float cov2 = SdfBand(d, r2, aa);                                   // _317
+                float cov2 = SdfBand(a, r2, aa);                                   // _317
                 float fade = 1.0f - cov2;                                          // _322.._324
                 return float4(col2.rgb * fade, col2.a * fade);
             }
@@ -172,7 +173,7 @@ Shader "Custom/TransportArrowMainlandShader"
                     if (abs(dist) < abs(best)) { best = dist; arc = acc + t * len; }
                     acc += len;
                 }
-                dOut = abs(best);
+                dOut = best;   // v1.69 修正: 原版 _236/_238 用的是**带符号**距离(_134), 之前在这里就 abs 了
                 arcOut = arc;
             }
 
@@ -197,11 +198,11 @@ Shader "Custom/TransportArrowMainlandShader"
                 float4 tgt = _OutlineColor;
 
                 float r1   = _OutlineThickness + _LineThickness;
-                float cov1 = SdfBand(d, r1, aa);
+                float cov1 = SdfBand(a, r1, aa);
                 float4 col2 = lerp(col, tgt, cov1);
 
                 float r2   = _OutlineThickness * 2.0f + _LineThickness;
-                float cov2 = SdfBand(d, r2, aa);
+                float cov2 = SdfBand(a, r2, aa);
                 float fade = 1.0f - cov2;
                 return float4(col2.rgb * fade, col2.a * fade);
             }
