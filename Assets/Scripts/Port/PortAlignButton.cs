@@ -107,6 +107,38 @@ namespace StacklandsPort
         }
 
         // ---------- 建按钮(原生件) ----------
+        // 选模板: 整屏 CustomButton 里挑"最像图标按钮"的那个 —— 接近正方形、边长 40~140、有 sprite
+        static CustomButton PickTemplate(GameScreen gc)
+        {
+            CustomButton best = null;
+            float bestScore = float.MinValue;
+            try
+            {
+                var all = UnityEngine.Object.FindObjectsOfType<CustomButton>(true);
+                foreach (var cb in all)
+                {
+                    if (cb == null || !cb.isActiveAndEnabled) continue;
+                    var rt = cb.transform as RectTransform;
+                    if (rt == null) continue;
+                    var sz = rt.rect.size;
+                    if (sz.x < 40f || sz.x > 140f || sz.y < 40f || sz.y > 140f) continue;
+                    float aspect = sz.x / Mathf.Max(1f, sz.y);
+                    if (aspect < 0.7f || aspect > 1.4f) continue;
+                    var im = cb.GetComponent<Image>();
+                    if (im == null || im.sprite == null) continue;
+                    if (cb.GetComponentInChildren<CustomButton>(true) != cb) continue;  // 不要容器型
+                    // 越接近 90×90 越优先; 在 GameScreen 下的再加分
+                    float near = 1f - Mathf.Min(1f, Mathf.Abs(sz.x - 90f) / 90f);
+                    bool onScreen = true;
+                    try { onScreen = gc != null && cb.transform.IsChildOf(gc.transform); } catch { }
+                    float score = near + (onScreen ? 0.5f : 0f) + (im.sprite.border.sqrMagnitude > 0f ? 0.1f : 0f);
+                    if (score > bestScore) { bestScore = score; best = cb; }
+                }
+            }
+            catch { }
+            return best;
+        }
+
         static Image FindIconChild(Transform srcRoot, Image srcRootImg)
         {
             var imgs = srcRoot.GetComponentsInChildren<Image>(true);
@@ -130,10 +162,10 @@ namespace StacklandsPort
             catch { }
             if (gc == null) return false;
 
-            CustomButton src = null;
-            if (gc.GameSpeedButton != null) src = gc.GameSpeedButton;
-            if (src == null) src = gc.MinimizeButton;
-            if (src == null) src = gc.ViewButton;
+            // v1.51: 模板不再是"指定的那个" —— 真机日志证明 GameSpeedButton 指向的是 TimeBackground
+            //   (370x60 的长条计时背景), 照抄尺寸就成了长扁条。改成整屏扫 CustomButton, 按"接近正方形、
+            //   边长 40~140、有 sprite"打分选模板, 并把尺寸取 rect.size(实际布局尺寸)而非 sizeDelta。
+            CustomButton src = PickTemplate(gc);
             if (src == null) return false;
 
             var srcRt = src.transform as RectTransform;
@@ -187,8 +219,10 @@ namespace StacklandsPort
             rt.anchorMin = new Vector2(1f, 0.5f);
             rt.anchorMax = new Vector2(1f, 0.5f);
             rt.pivot = new Vector2(1f, 0.5f);
-            rt.sizeDelta = srcRt.sizeDelta;
-            rt.anchoredPosition = new Vector2(-24f, 0f);
+            var srcSize = srcRt.rect.size;                 // 实际布局尺寸, 不用 sizeDelta(可能是拉伸锚点)
+            if (srcSize.x < 24f || srcSize.y < 24f) srcSize = new Vector2(96f, 96f);
+            rt.sizeDelta = srcSize;
+            rt.anchoredPosition = new Vector2(-18f, 0f);
 
             // 若模板在 LayoutGroup 里, 给个 ignoreLayout, 免得布局把我们挪走/被我们挤动
             var le = go.AddComponent<LayoutElement>();
