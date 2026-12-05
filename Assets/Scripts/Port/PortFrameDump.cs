@@ -36,6 +36,7 @@ public class PortFrameDump : MonoBehaviour
 
     IEnumerator Start()
     {
+        CardUvHook.Track = true;      // v1.68: 只有开抓帧时才统计 OnWillRenderObject 次数
         yield return new WaitForSecondsRealtime(12f);
         while (true)
         {

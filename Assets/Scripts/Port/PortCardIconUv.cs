@@ -40,11 +40,18 @@ namespace StacklandsPort
 
         void Apply()
         {
-            var cards = Resources.FindObjectsOfTypeAll<GameCard>();
+            // v1.68: 优先用 WorldManager.AllCards(原版自己维护的列表), 不用 FindObjectsOfTypeAll。
+            // 后者每次都要遍历全场景并分配数组, 低端机上 0.4s 一次的扫描本身就是一笔开销。
+            var wm = WorldManager.instance;
+            var list = (wm != null) ? wm.AllCards : null;
+            GameCard[] cards = null;
+            int count;
+            if (list != null && list.Count > 0) { count = list.Count; }
+            else { cards = Resources.FindObjectsOfTypeAll<GameCard>(); count = cards.Length; }
             int done = 0;
-            for (int i = 0; i < cards.Length; i++)
+            for (int i = 0; i < count; i++)
             {
-                var c = cards[i];
+                var c = (list != null && list.Count > 0) ? list[i] : cards[i];
                 if (c == null || c.gameObject == null || !c.gameObject.activeInHierarchy) continue;
                 var sr = c.IconRenderer;
                 if (sr == null || sr.sprite == null) continue;
@@ -100,37 +107,62 @@ namespace StacklandsPort
         // 会把上一张卡的 _Color/_IconTex/_Damaged 等一路带下去, 同名卡之间互相污染。
         readonly MaterialPropertyBlock _pb = new MaterialPropertyBlock();
 
-        // v1.64 取证: Unity 到底有没有把这个 renderer 交给绘制(OnWillRenderObject 被调用即说明过了剔除)
+        // v1.68: UV 只跟 sprite 绑定, sprite 不变就不用重算。
+        // 原来每帧每次绘制都要跑 GetComponentInParent + textureRect + 4 次除法,
+        // 百来张卡 × 每帧 × 多相机时是纯浪费(低端机上尤其明显)。
+        GameCard _card;
+        Sprite _sprite;
+        Vector4 _uv;
+        bool _hasUv;
+
+        // v1.64 取证计数, 只在抓帧取证时打开(平时逐帧写字典也是白给的开销)
+        public static bool Track;
         static readonly Dictionary<int, int> _calls = new Dictionary<int, int>();
         public static int CallsOf(int cardId) { int v; return _calls.TryGetValue(cardId, out v) ? v : 0; }
         public static void ResetCalls() { _calls.Clear(); }
 
+        void Awake()
+        {
+            _card = GetComponentInParent<GameCard>();
+        }
+
         void OnWillRenderObject()
         {
-            var c0 = GetComponentInParent<GameCard>();
-            if (c0 != null)
+            if (_card == null)
             {
-                int id0 = c0.GetInstanceID();
+                _card = GetComponentInParent<GameCard>();
+                if (_card == null) return;
+            }
+            var c = _card;
+
+            if (Track)
+            {
+                int id0 = c.GetInstanceID();
                 int n0; _calls.TryGetValue(id0, out n0); _calls[id0] = n0 + 1;
             }
-            var c = c0;
-            if (c == null || c.IconRenderer == null || c.CardRenderer == null) return;
+
+            if (c.IconRenderer == null || c.CardRenderer == null) return;
             var sp = c.IconRenderer.sprite;
             if (sp == null) return;
-            var tex = sp.texture;
-            if (tex == null) return;
 
-            Rect r = sp.textureRect;
-            if (r.width <= 0f || r.height <= 0f) r = sp.rect;
-            bool subRect = r.width < tex.width - 1f || r.height < tex.height - 1f;
-            Vector4 uv = subRect
-                ? new Vector4(r.width / tex.width, r.height / tex.height, r.x / tex.width, r.y / tex.height)
-                : new Vector4(1f, 1f, 0f, 0f);
+            if (!_hasUv || sp != _sprite)
+            {
+                var tex = sp.texture;
+                if (tex == null) return;
+                Rect r = sp.textureRect;
+                if (r.width <= 0f || r.height <= 0f) r = sp.rect;
+                bool subRect = r.width < tex.width - 1f || r.height < tex.height - 1f;
+                _uv = subRect
+                    ? new Vector4(r.width / tex.width, r.height / tex.height, r.x / tex.width, r.y / tex.height)
+                    : new Vector4(1f, 1f, 0f, 0f);
+                _sprite = sp;
+                _hasUv = true;
+            }
 
             var mr = c.CardRenderer;
             _pb.Clear();
             mr.GetPropertyBlock(_pb, 2);
-            _pb.SetVector("_IconUV", uv);
+            _pb.SetVector("_IconUV", _uv);
             mr.SetPropertyBlock(_pb, 2);
         }
     }
