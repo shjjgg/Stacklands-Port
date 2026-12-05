@@ -318,6 +318,9 @@ namespace StacklandsPort
         //   A) 实帧: cam.Render() 一次进 RT(只一次, 取完立刻恢复 targetTexture), 记录每张卡"脸上"采到的颜色
         //   B) 隔离: 只画该卡 3 个子网格到另一张 RT(纯色, 不进主相机), 记录同一点"有没有几何"
         //   → 产出 4 象限: 有几何+实帧有纸 = 正常; 有几何+实帧地板 = 被丢弃/被挡; 无几何 = 没提交。
+        // v1.60 严格抓取(重做): 采样点不再沿世界 z 取(卡是斜的 Euler(270,270) 会把采样线甩到卡外),
+        // 改成从 mesh 本地包围盒取 5x5 网格 → TransformPoint → 投影, 保证每个点都落在卡面矩形内。
+        // 三帧对照: 实帧 / 只留卡(关掉所有非卡 renderer) / 品红(所有卡所有材质槽换 Port/Solid 品红)
         void StrictCapture(Camera cam)
         {
             if (cam == null) { PortLog.Write(Tag + "严格抓取: 无相机"); return; }
@@ -333,183 +336,143 @@ namespace StacklandsPort
             PortLog.Write(Tag + "严格抓取: 场景里可见 Card renderer=" + mrs.Count);
             if (mrs.Count == 0) return;
 
+            int w = Mathf.Min(Screen.width, 1024), h = Mathf.Min(Screen.height, 480);
             RenderTexture rtA = null, rtB = null, rtC = null;
             Texture2D texA = null, texB = null, texC = null;
-            var others = new List<MeshRenderer>();
-            Material mat = null;
-            CommandBuffer cb = new CommandBuffer();
+            var saved = new List<Material[]>();
+            Material pink = null;
             RenderTexture prev = cam.targetTexture;
             try
             {
-                int w = Mathf.Min(Screen.width, 1024), h = Mathf.Min(Screen.height, 480);
+                // ---------- 帧 A: 实帧 ----------
                 rtA = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
-                cam.targetTexture = rtA;
-                cam.Render();
-                cam.targetTexture = prev;
-                texA = new Texture2D(w, h, TextureFormat.RGBA32, false);
-                RenderTexture.active = rtA;
-                texA.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
-                texA.Apply();
-                RenderTexture.active = null;
-
-                // 背景色 = 四角里出现最多的颜色(地板)
+                cam.targetTexture = rtA; cam.Render(); cam.targetTexture = prev;
+                texA = ReadRT(rtA, w, h);
                 Color bg = texA.GetPixel(2, 2);
-                int[] cand = { 0, 1 };
-                PortLog.Write(Tag + "严格抓取 背景色(左上角)=" + FmtColor(bg)
-                    + " 相机clearFlags=" + cam.clearFlags + " bgColor=" + FmtColor(cam.backgroundColor)
-                    + " 视口=" + w + "x" + h + " camPixel=" + cam.pixelWidth + "x" + cam.pixelHeight + " rect=" + cam.rect);
+                PortLog.Write(Tag + "严格抓取 背景(左上)=" + FmtColor(bg) + " clearFlags=" + cam.clearFlags
+                    + " bgColor=" + FmtColor(cam.backgroundColor) + " RT=" + w + "x" + h + " camPixel=" + cam.pixelWidth + "x" + cam.pixelHeight);
 
-                var sh = Shader.Find("Port/Solid");
-                if (sh == null) { PortLog.Write(Tag + "严格抓取: Port/Solid 缺失"); return; }
-                mat = new Material(sh);
+                // ---------- 帧 B: 只留卡 ----------
+                var others = new List<MeshRenderer>();
+                var every = UnityEngine.Object.FindObjectsOfType<MeshRenderer>();
+                for (int i = 0; i < every.Length; i++)
+                {
+                    var r = every[i];
+                    if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                    if (mrs.Contains(r)) continue;
+                    r.enabled = false; others.Add(r);
+                }
+                PortLog.Write(Tag + "严格抓取 只留卡: 关掉非卡 renderer=" + others.Count);
                 rtB = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
-                cb.SetRenderTarget(rtB);
-                cb.ClearRenderTarget(true, true, Color.black);
-                cb.SetViewProjectionMatrices(cam.worldToCameraMatrix, cam.projectionMatrix);
+                cam.targetTexture = rtB; cam.Render(); cam.targetTexture = prev;
+                texB = ReadRT(rtB, w, h);
+                for (int i = 0; i < others.Count; i++) if (others[i] != null) others[i].enabled = true;
+                Color bgB = texB.GetPixel(2, 2);
+                PortLog.Write(Tag + "严格抓取 只留卡 背景=" + FmtColor(bgB));
+
+                // ---------- 帧 C: 品红(所有卡所有槽) ----------
+                var sh = Shader.Find("Port/Solid");
+                if (sh != null)
+                {
+                    pink = new Material(sh);
+                    pink.SetColor("_Color", new Color(1f, 0f, 1f, 1f));
+                    for (int i = 0; i < mrs.Count; i++)
+                    {
+                        var mm = mrs[i].sharedMaterials;
+                        saved.Add(mm);
+                        var nn = new Material[mm.Length];
+                        for (int j = 0; j < nn.Length; j++) nn[j] = pink;
+                        mrs[i].sharedMaterials = nn;
+                    }
+                    rtC = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+                    cam.targetTexture = rtC; cam.Render(); cam.targetTexture = prev;
+                    texC = ReadRT(rtC, w, h);
+                    for (int i = 0; i < mrs.Count && i < saved.Count; i++) mrs[i].sharedMaterials = saved[i];
+                }
+                else PortLog.Write(Tag + "严格抓取: Port/Solid 缺失, 无品红帧");
+
+                // ---------- 逐卡 5x5 网格 ----------
                 for (int i = 0; i < mrs.Count && i < 24; i++)
                 {
                     var m = mrs[i];
                     var mf = m.GetComponent<MeshFilter>();
-                    int subs = (mf != null && mf.sharedMesh != null) ? mf.sharedMesh.subMeshCount : 1;
-                    for (int si = 0; si < subs; si++)
-                    {
-                        float v = 0.3f + 0.25f * si;             // 子网格各不相同
-                        mat.SetColor("_Color", new Color(1f * v, 1f * v + 0.02f, 1f * v + 0.04f));
-                        cb.DrawRenderer(m, mat, si);
-                    }
-                }
-                Graphics.ExecuteCommandBuffer(cb);
-                texB = new Texture2D(w, h, TextureFormat.RGBA32, false);
-                RenderTexture.active = rtB;
-                texB.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
-                texB.Apply();
-                RenderTexture.active = null;
-
-                // v1.57: 关掉除卡之外所有 MeshRenderer 再抓一帧 => 顶带若有"纸"就是被地板盖, 若仍是背景就是卡自己没写
-                foreach (var mr2 in UnityEngine.Object.FindObjectsOfType<MeshRenderer>())
-                {
-                    if (mr2 == null || !mr2.enabled || !mr2.gameObject.activeInHierarchy) continue;
-                    if (mrs.Contains(mr2)) continue;
-                    mr2.enabled = false; others.Add(mr2);
-                }
-                PortLog.Write(Tag + "严格抓取 只留卡: 关掉非卡 MeshRenderer=" + others.Count);
-                rtC = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
-                cam.targetTexture = rtC; cam.Render(); cam.targetTexture = prev;
-                texC = new Texture2D(w, h, TextureFormat.RGBA32, false);
-                RenderTexture.active = rtC;
-                texC.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
-                texC.Apply();
-                RenderTexture.active = null;
-                foreach (var mr2 in others) if (mr2 != null) mr2.enabled = true;
-                others.Clear();
-                Color bgC = texA.GetPixel(2, 2);
-
-                // v1.59 A/B: 把前 3 张卡的"正面槽"(最后一个材质槽)临时换成 Port/Solid 品红, 再抓一帧。
-                // 顶带出现品红 => 几何+队列都到光栅器了, 问题在卡自身 shader; 仍为背景 => 根本没画到那儿。
-                Material[] forced = new Material[3];
-                RenderTexture rtD = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
-                Material pink = new Material(Shader.Find("Port/Solid"));
-                pink.SetColor("_Color", new Color(1f, 0f, 1f, 1f));
-                for (int i = 0; i < 3 && i < mrs.Count; i++)
-                {
-                    var mm = mrs[i].sharedMaterials;
-                    if (mm == null || mm.Length < 2) continue;
-                    forced[i] = mm[mm.Length - 1];
-                    var nm2 = mm; nm2[nm2.Length - 1] = pink; mrs[i].sharedMaterials = nm2;
-                }
-                cam.targetTexture = rtD; cam.Render(); cam.targetTexture = prev;
-                var texD = new Texture2D(w, h, TextureFormat.RGBA32, false);
-                RenderTexture.active = rtD; texD.ReadPixels(new Rect(0, 0, w, h), 0, 0, false); texD.Apply(); RenderTexture.active = null;
-                for (int i = 0; i < 3 && i < mrs.Count; i++)
-                {
-                    var b2 = mrs[i].bounds;
-                    Vector3 p2 = new Vector3(b2.center.x, b2.center.y, b2.max.z - 0.06f);
-                    Vector3 s2 = cam.WorldToScreenPoint(p2);
-                    int dx = Mathf.Clamp(Mathf.RoundToInt(s2.x * (w / (float)cam.pixelWidth)), 0, w - 1);
-                    int dy = Mathf.Clamp(Mathf.RoundToInt(s2.y * (h / (float)cam.pixelHeight)), 0, h - 1);
-                    PortLog.Write(Tag + "严格抓取 品红AB 卡" + i + " 顶带=" + FmtColor(texD.GetPixel(dx, dy))
-                        + ((texD.GetPixel(dx, dy).r > 0.8f && texD.GetPixel(dx, dy).g < 0.2f) ? "(几何到了, 卡自身shader有问题)" : "(没画到那儿: 几何/队列/被挡)"));
-                    var mm2 = mrs[i].sharedMaterials; mm2[mm2.Length - 1] = forced[i]; mrs[i].sharedMaterials = mm2;
-                }
-                UnityEngine.Object.Destroy(texD); RenderTexture.ReleaseTemporary(rtD); UnityEngine.Object.Destroy(pink);
-
-                for (int i = 0; i < mrs.Count && i < 24; i++)
-                {
-                    var m = mrs[i];
-                    var b = m.bounds;
+                    var mesh = (mf != null) ? mf.sharedMesh : null;
                     string nm = CardNameOf(m.transform);
-                    // 三个采样点: 顶带(上沿内 0.06) / 面心 / 底带
-                    Vector3[] wp = {
-                        new Vector3(b.center.x, b.center.y, b.max.z - 0.06f),
-                        new Vector3(b.center.x, b.center.y, b.center.z),
-                        new Vector3(b.center.x, b.center.y, b.min.z + 0.06f)
-                    };
-                    string[] tagpt = { "顶带", "面心", "底带" };
-                    var sb = new StringBuilder();
-                    sb.Append(Tag).Append("严格抓取 卡").Append(i).Append(" ").Append(nm)
-                      .Append(" q=").Append(m.material != null ? m.material.renderQueue : -1)
-                      .Append(" subs=").Append((m.GetComponent<MeshFilter>() != null && m.GetComponent<MeshFilter>().sharedMesh != null) ? m.GetComponent<MeshFilter>().sharedMesh.subMeshCount : 1)
-                      .Append(" mats=").Append(m.sharedMaterials != null ? m.sharedMaterials.Length : 0)
-                      .Append(" vis=").Append(m.isVisible ? 1 : 0).Append(" en=").Append(m.enabled ? 1 : 0)
-                      .Append(" pos=").Append(FmtVec(b.center))
-                      .Append(" VisualsActive=").Append(VisActiveOf(m)).Append(" rot=").Append(FmtVec(m.transform.eulerAngles))
-                      .Append(" lpos=").Append(FmtVec(m.transform.position));
-                    PortLog.Write(sb.ToString());
-                    // v1.56: 沿 z 轴整条轮廓扫描(每条卡 24 点), P=有东西(纸) .=地板
+                    int subs = (mesh != null) ? mesh.subMeshCount : 1;
+                    PortLog.Write(Tag + "严格抓取 卡" + i + " " + nm
+                        + " q=" + (m.material != null ? m.material.renderQueue : -1)
+                        + " subs=" + subs + " mats=" + (m.sharedMaterials != null ? m.sharedMaterials.Length : 0)
+                        + " vis=" + (m.isVisible ? 1 : 0) + " en=" + (m.enabled ? 1 : 0)
+                        + " VisualsActive=" + VisActiveOf(m)
+                        + " rot=" + FmtVec(m.transform.eulerAngles) + " pos=" + FmtVec(m.transform.position));
+                    if (mesh == null) { PortLog.Write(Tag + "严格抓取 卡" + i + " 无 mesh"); continue; }
+                    var lb = mesh.bounds;   // 本地空间 AABB: x/y 是卡面, z 是厚度
+                    var sbReal = new StringBuilder();
+                    var sbOnly = new StringBuilder();
+                    var sbPink = new StringBuilder();
+                    int n = 0;
+                    for (int gy = 4; gy >= 0; gy--)
                     {
-                        var sbz = new StringBuilder();
-                        int npz = 24;
-                        for (int j = 0; j < npz; j++)
+                        for (int gx = 0; gx < 5; gx++)
                         {
-                            float t = j / (float)(npz - 1);
-                            float zz = Mathf.Lerp(b.max.z - 0.02f, b.min.z + 0.02f, t);
-                            Vector3 pz = new Vector3(b.center.x, b.center.y, zz);
-                            Vector3 sz = cam.WorldToScreenPoint(pz);
-                            if (sz.z <= 0f) { sbz.Append('?'); continue; }
-                            int zx = Mathf.Clamp(Mathf.RoundToInt(sz.x * (w / (float)cam.pixelWidth)), 0, w - 1);
-                            int zy = Mathf.Clamp(Mathf.RoundToInt(sz.y * (h / (float)cam.pixelHeight)), 0, h - 1);
-                            Color cc = texA.GetPixel(zx, zy);
-                            bool fl2 = (Mathf.Abs(cc.r - bg.r) < 0.02f && Mathf.Abs(cc.g - bg.g) < 0.02f && Mathf.Abs(cc.b - bg.b) < 0.02f);
-                            sbz.Append(fl2 ? '.' : 'P');
+                            float fx = 0.06f + 0.22f * gx;
+                            float fy = 0.06f + 0.22f * gy;
+                            Vector3 lp = new Vector3(lb.min.x + (lb.max.x - lb.min.x) * fx,
+                                                     lb.min.y + (lb.max.y - lb.min.y) * fy,
+                                                     lb.center.z);
+                            Vector3 wp = m.transform.TransformPoint(lp);
+                            Vector3 sp = cam.WorldToScreenPoint(wp);
+                            int xx = Mathf.Clamp(Mathf.RoundToInt(sp.x * (w / (float)cam.pixelWidth)), 0, w - 1);
+                            int yy = Mathf.Clamp(Mathf.RoundToInt(sp.y * (h / (float)cam.pixelHeight)), 0, h - 1);
+                            Color cr = texA.GetPixel(xx, yy);
+                            Color co = texB.GetPixel(xx, yy);
+                            bool isBg = Same(cr, bg);
+                            bool isBgB = Same(co, bgB);
+                            bool isPink = texC != null && IsPink(texC.GetPixel(xx, yy));
+                            sbReal.Append(isBg ? '.' : 'P');
+                            sbOnly.Append(isBgB ? '.' : 'P');
+                            sbPink.Append(isPink ? 'P' : '.');
+                            n++;
                         }
-                        PortLog.Write(Tag + "严格抓取 卡" + i + " " + nm + " 轮廓z(上→下)=" + sbz.ToString()
-                            + " z范围=" + (b.max.z - 0.02f).ToString("F3") + ".." + (b.min.z + 0.02f).ToString("F3"));
+                        if (gy > 0) { sbReal.Append('|'); sbOnly.Append('|'); sbPink.Append('|'); }
                     }
-                    for (int k = 0; k < 3; k++)
-                    {
-                        Vector3 sp = cam.WorldToScreenPoint(wp[k]);
-                        if (sp.z <= 0f) continue;
-                        int xx = Mathf.RoundToInt(sp.x * (w / (float)cam.pixelWidth));
-                        int yy = Mathf.RoundToInt(sp.y * (h / (float)cam.pixelHeight));
-                        xx = Mathf.Clamp(xx, 0, w - 1); yy = Mathf.Clamp(yy, 0, h - 1);
-                        Color real = texA.GetPixel(xx, yy);
-                        Color iso = texB.GetPixel(xx, yy);
-                        bool isFloor = (Mathf.Abs(real.r - bg.r) < 0.02f && Mathf.Abs(real.g - bg.g) < 0.02f && Mathf.Abs(real.b - bg.b) < 0.02f);
-                        bool hasGeo = iso.r > 0.02f || iso.g > 0.02f;
-                        string q4 = hasGeo ? (isFloor ? "有几何/实帧是地板(被丢弃或被挡)" : "有几何/实帧有纸(正常)") : (isFloor ? "无几何/实帧地板(根本没提交)" : "无几何/实帧有东西(别的物体)");
-                        Color onlyC = texC.GetPixel(xx, yy);
-                        bool cIsBg = (Mathf.Abs(onlyC.r - bgC.r) < 0.02f && Mathf.Abs(onlyC.g - bgC.g) < 0.02f && Mathf.Abs(onlyC.b - bgC.b) < 0.02f);
-                        PortLog.Write(Tag + "严格抓取 卡" + i + " " + nm + " " + tagpt[k]
-                            + " RT=(" + xx + "," + yy + ") 实帧=" + FmtColor(real) + " 隔离=" + FmtColor(iso)
-                            + " 只留卡=" + FmtColor(onlyC) + (cIsBg ? "(卡自己没写)" : "(卡有写!被地板盖)")
-                            + " 判=" + q4);
-                    }
+                    PortLog.Write(Tag + "严格抓取 卡" + i + " " + nm + " 实帧5x5=" + sbReal.ToString()
+                        + " z中心=" + lb.center.z.ToString("F4") + " 本地尺寸=" + lb.size.x.ToString("F3") + "," + lb.size.y.ToString("F3"));
+                    PortLog.Write(Tag + "严格抓取 卡" + i + " " + nm + " 只留卡5x5=" + sbOnly.ToString());
+                    PortLog.Write(Tag + "严格抓取 卡" + i + " " + nm + " 品红5x5=" + sbPink.ToString());
                 }
             }
             finally
             {
                 cam.targetTexture = prev;
+                for (int i = 0; i < mrs.Count && i < saved.Count; i++) if (mrs[i] != null) mrs[i].sharedMaterials = saved[i];
                 if (texA != null) UnityEngine.Object.Destroy(texA);
                 if (texB != null) UnityEngine.Object.Destroy(texB);
                 if (texC != null) UnityEngine.Object.Destroy(texC);
-                if (mat != null) UnityEngine.Object.Destroy(mat);
                 if (rtA != null) RenderTexture.ReleaseTemporary(rtA);
                 if (rtB != null) RenderTexture.ReleaseTemporary(rtB);
                 if (rtC != null) RenderTexture.ReleaseTemporary(rtC);
-                cb.Release();
+                if (pink != null) UnityEngine.Object.Destroy(pink);
                 RenderTexture.active = null;
             }
         }
+
+        static Texture2D ReadRT(RenderTexture rt, int w, int h)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            RenderTexture.active = rt;
+            t.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+            t.Apply();
+            RenderTexture.active = null;
+            return t;
+        }
+
+        static bool Same(Color a, Color b)
+        {
+            return Mathf.Abs(a.r - b.r) < 0.012f && Mathf.Abs(a.g - b.g) < 0.012f && Mathf.Abs(a.b - b.b) < 0.012f;
+        }
+
+        static bool IsPink(Color c) { return c.r > 0.85f && c.g < 0.18f && c.b > 0.85f; }
 
         static int VisActiveOf(Renderer r)
         {
