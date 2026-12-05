@@ -37,8 +37,7 @@ public class PortFrameDump : MonoBehaviour
         while (true)
         {
             yield return new WaitForSecondsRealtime(6f);
-            try { yield return StartCoroutine(Grab()); }
-            catch (System.Exception e) { PortLog.Write("[FrameDump] 异常 " + e.GetType().Name + " " + e.Message); }
+            yield return StartCoroutine(Grab());
         }
     }
 
@@ -62,9 +61,13 @@ public class PortFrameDump : MonoBehaviour
             _tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
 
         var old = cam.targetTexture;
-        cam.targetTexture = _rt;
-        cam.Render();
-        cam.targetTexture = old;
+        try
+        {
+            cam.targetTexture = _rt;
+            cam.Render();
+        }
+        catch (System.Exception e) { PortLog.Write("[FrameDump] Render 异常 " + e.GetType().Name + " " + e.Message); }
+        finally { cam.targetTexture = old; }
 
         var prev = RenderTexture.active;
         RenderTexture.active = _rt;
