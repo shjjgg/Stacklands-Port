@@ -26,6 +26,9 @@ public class PortFrameDump : MonoBehaviour
     static void Boot()
     {
         if (_inst != null) return;
+        // v1.67: 卡渲染缺陷已定位并修复, 取证用的抓帧默认关闭(每 6s 读回半分辨率全屏, 有实打实的开销)。
+        // 需要取证时在 persistentDataPath 放一个空文件 port_dump_on, 下次启动即开。
+        if (!File.Exists(Path.Combine(Application.persistentDataPath, "port_dump_on"))) return;
         var go = new GameObject("PortFrameDump");
         DontDestroyOnLoad(go);
         _inst = go.AddComponent<PortFrameDump>();
