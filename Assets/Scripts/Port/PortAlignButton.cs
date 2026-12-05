@@ -145,9 +145,40 @@ namespace StacklandsPort
             // 已存在就复用
             if (_go != null) { _go.SetActive(true); return true; }
 
-            // v1.48: 不再"跟着模板按钮锚点走" —— 那样会跟着模板跑到右上角。
-            //   现在固定锚在 HUD 画布右下/右缘中部(与原版右侧按钮列同一条竖线), 尺寸与模板一致。
-            var host = srcRt.parent;                       // 仍在原版 HUD 画布内: 缩放/安全区全沿用
+            // v1.50: 真机(v1.49)截图证明还贴在右上角 —— 根因不是锚点值, 是**父节点选错**:
+            //   模板按钮(GameSpeedButton)的 parent 是那条"0/2 1 4/20"计数条(RectTransform 只有一小条),
+            //   anchor(1,0.5) 是相对这条小条解析的 ⇒ 落到小条的右中 = 屏幕右上。
+            //   现在挂到 Canvas 根(RectTransform 铺满屏幕)上, anchor(1,0.5) 才是"屏幕右缘、竖直居中"。
+            Canvas hudCanvas = null;
+            try
+            {
+                var c0 = src.GetComponentInParent<Canvas>();
+                if (c0 != null) hudCanvas = c0.rootCanvas != null ? c0.rootCanvas : c0;
+            }
+            catch { hudCanvas = null; }
+            if (hudCanvas == null)
+            {
+                try
+                {
+                    Canvas best = null;
+                    foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>())
+                    {
+                        if (c == null || !c.isActiveAndEnabled) continue;
+                        if (c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+                        var crt = c.transform as RectTransform;
+                        if (crt == null || crt.rect.width < Screen.width * 0.9f) continue;
+                        if (best == null || crt.rect.width > ((RectTransform)best.transform).rect.width) best = c;
+                    }
+                    hudCanvas = best;
+                }
+                catch { hudCanvas = null; }
+            }
+            var host = hudCanvas != null ? hudCanvas.transform : srcRt.parent;
+            var hostRt = host as RectTransform;
+            PortLog.Write(Tag + "宿主 canvas=" + (hudCanvas != null ? hudCanvas.name : "null")
+                + " rect=" + (hostRt != null ? hostRt.rect.width.ToString("F0") + "x" + hostRt.rect.height.ToString("F0") : "?")
+                + " screen=" + Screen.width + "x" + Screen.height
+                + " 模板父=" + srcRt.parent.name);
             var go = new GameObject("PortAlignButton");
             go.transform.SetParent(host, false);
             var rt = go.AddComponent<RectTransform>();
@@ -213,6 +244,7 @@ namespace StacklandsPort
 
             _go = go;
             _btn = cb;
+            this.host = host;
             _srcRt = srcRt;
             PortLog.Write(Tag + "已建 原生对齐键: 模板=" + src.name
                 + " sprite=" + (srcImg.sprite != null ? srcImg.sprite.name : "无")
@@ -232,12 +264,18 @@ namespace StacklandsPort
             if (rt == null) return;
             var corners = new Vector3[4];
             rt.GetWorldCorners(corners);
+            var cv2 = host != null ? host.GetComponent<Canvas>() : null;
+            var crt = host as RectTransform;
+            if (crt != null)
+                PortLog.Write(Tag + "画布 host=" + host.name + " rect=" + crt.rect.width.ToString("F0")
+                    + "x" + crt.rect.height.ToString("F0") + " overlay=" + (cv2 != null && cv2.renderMode == RenderMode.ScreenSpaceOverlay));
             PortLog.Write(Tag + "落点 屏幕=" + Screen.width + "x" + Screen.height
                 + " 按钮世界=" + corners[0].ToString("F0") + "~" + corners[2].ToString("F0")
                 + " active=" + _go.activeSelf + " anchor=" + rt.anchorMin + " pos=" + rt.anchoredPosition.ToString("F0"));
         }
 
         float _lastPosLog = -999f;
+        Transform host;
 
         void OnClicked()
         {
