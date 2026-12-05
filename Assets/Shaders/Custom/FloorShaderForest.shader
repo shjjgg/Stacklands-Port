@@ -109,7 +109,9 @@ Shader "Custom/FloorShaderForest"
 
                 // _235..237 = lerp(base, _Color2.rgb * saturate(tex), covIn)
                 // 原版 _m8 是 vec3 颜色槽、材质里对应 _Color2; _MainTex 在 PC 材质里未指派(白)
-                float3 inner = _Color2.rgb * saturate(tex2D(_MainTex, i.uv).rgb);
+                // v1.69 修正: 原版 _153 = texture(t0, vec2(_144*1.5, _137*1.5)) —— t0 是 _OffsetTex,
+                //   采样坐标是 **世界 XZ 的 1.5 倍平铺**; 端口原来用 _MainTex + i.uv(0..1), 纹理与尺度都不对。
+                float3 inner = _Color2.rgb * saturate(tex2D(_OffsetTex, float2(jx, jz) * 1.5).rgb);
                 float3 albedo3 = lerp(base, inner, covIn);
 
                 // L215~L229: 边缘环 (_m17.x = _EdgeThickness) 向 _m10(_EdgeColor) 收
