@@ -133,7 +133,7 @@ Shader "Custom/FloorShaderIsland"
                 // v1.69 修正: 原版 _258 是 (sqrt(q·q) <= 0.5), 端口写成 (dB <= 0.5) 而 dB 已经减过 0.5,
                 //   等于判定半径放大了一倍(<=1.0)。环 2/环 3 都犯了这个错, 板外被环色/面板色铺满。
                 float  bB = (dB <= 0.0) ? 1.0 : 0.0;                   // _258
-                float3 cB = lerp(cA, 1.0 - cA, bB);                     // _262~264
+                float3 cB = cA + bB * (1.0 - cA);                       // _262~264 原版 mad(t,1-x,x), 不是 lerp
 
                 // ---- L265~L286: 第三圈(半径 0.5), 命中取 _FaceColor(_m7) ----
                 float3 qc = float3(max(wxs - (halfB.x + 0.6), 0.0), qy, max(wzs - (halfB.y + 0.6), 0.0));
@@ -143,7 +143,7 @@ Shader "Custom/FloorShaderIsland"
 
                 // ---- L287~L295: 内层覆盖率 d1<=0.5 时再取补色 ----
                 float  bIn = (d1 <= 0.5) ? 1.0 : 0.0;                  // _289
-                float3 cD = lerp(cC, 1.0 - cC, bIn);                    // _293~295
+                float3 cD = cC + bIn * (1.0 - cC);                      // _293~295 原版 mad(t,1-x,x), 不是 lerp
 
                 // ---- L300~L314: 主覆盖率解析 AA 后向 _FaceColor 收 ----
                 float  aa0 = max(abs(ddx(s0)) + abs(ddy(s0)), 1e-5);  // _300

@@ -39,13 +39,13 @@ vec3 frag(vec2 vUv, vec3 vWp){
                 vec3 qb = vec3(max(wxs - (halfB.x + 0.7), 0.0), qy, max(wzs - (halfB.y + 0.7), 0.0));
                 float  dB = length(qb) - 0.5;                          // _254
                 float  bB = (dB <= 0.0) ? 1.0 : 0.0;                   // _258
-                vec3 cB = mix(cA, 1.0 - cA, bB);                     // _262~264
+                vec3 cB = cA + bB * (1.0 - cA);                       // _262~264 原版 mad(t,1-x,x), 不是 lerp
                 vec3 qc = vec3(max(wxs - (halfB.x + 0.6), 0.0), qy, max(wzs - (halfB.y + 0.6), 0.0));
                 float  dC = length(qc) - 0.5;                          // _271~273
                 float  bC = (dC <= 0.0) ? 1.0 : 0.0;                   // _275
                 vec3 cC = mix(cB, _FaceColor.rgb, bC);               // _284~286
                 float  bIn = (d1 <= 0.5) ? 1.0 : 0.0;                  // _289
-                vec3 cD = mix(cC, 1.0 - cC, bIn);                    // _293~295
+                vec3 cD = cC + bIn * (1.0 - cC);                      // _293~295 原版 mad(t,1-x,x), 不是 lerp
                 float  aa0 = max(abs(dFdx(s0)) + abs(dFdy(s0)), 1e-5);  // _300
                 float  mid0 = 0.5 - aa0 * 0.5;                          // _302
                 float  s1a = 1.0 - d0;                                   // _189
