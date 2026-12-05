@@ -66,7 +66,8 @@ Shader "Custom/EnergyCableShader"
 
                 float s40    = sin(arc * 40.0);                          // _234.._235
                 float dCirc  = length(p - _End.xy) - 0.03;               // _252
-                float dWave  = abs(best + s40 * 0.02);                   // _253
+                float dWave  = abs(best + s40 * 0.02);                          // _253
+                float dWave2 = abs(best - s40 * 0.02);                          // _325 (减号相位)                   // _253
                 float d      = (_DrawCircle > 0.5) ? min(dCirc, dWave) : dWave;   // _255
                 float aa     = abs(ddy(d)) + abs(ddx(d));                // _260
 
@@ -74,18 +75,20 @@ Shader "Custom/EnergyCableShader"
                 float cov1   = SdfBand(d, r1, aa);                       // _275
                 float4 colA  = lerp(_Color, _OutlineColor, cov1);        // _293.._296
 
-                bool  pulse  = (0.5 - d * 40.0) < cos(arc * 40.0);       // _299
+                bool  pulse  = (-0.5 - d * 40.0) < cos(arc * 40.0);      // _299
                 float covL   = SdfBand(d, _LineThickness, aa);           // _305
                 float4 colB  = pulse ? lerp(colA, _Color, covL) : colA;  // _314.._317
 
                 float r2     = _OutlineThickness * 2.0 + _LineThickness; // _318
-                float cov2   = SdfBand(dWave, r2, aa);                   // _328
+                float cov2   = SdfBand(dWave2, r2, aa);                   // _328
                 float4 colC  = lerp(colB, _OutlineColor, cov2);          // _333.._336
-                float cov3   = SdfBand(dWave, r2, aa) * cov1;            // _340
+                float cov3   = cov2 * SdfBand(d, r2, aa);            // _340
 
                 bool behind  = _IsBehind < 0.5;                          // _263
-                float fade   = behind ? (1.0 - cov3) : (1.0 - cov1);     // _361.._363
-                return float4(colC.rgb * fade, colC.a * fade);
+                if (!behind)                                             // _349.._352: 前景直接 line+in -> out
+                    return float4(lerp(_Color.rgb, _OutlineColor.rgb, covL) * (1.0 - cov1), 1.0);
+                float fade   = 1.0 - cov3;                               // _361.._363
+                return float4(colC.rgb * fade, 1.0);
             }
             ENDCG
         }

@@ -72,8 +72,8 @@ Shader "Custom/TransportArrowMainlandShader"
                 {
                     float t0 = min((float)i * 0.1f, 1.0f);
                     float t1 = min((float)i * 0.1f + 0.1f, 1.0f);
-                    float2 p0 = (1.0f - t0) * (1.0f - t0) * a + t0 * (1.0f - t0) * m + t0 * t0 * b;
-                    float2 p1 = (1.0f - t1) * (1.0f - t1) * a + t1 * (1.0f - t1) * m + t1 * t1 * b;
+                    float2 p0 = (1.0f - t0) * (1.0f - t0) * a + 2.0f * t0 * (1.0f - t0) * m + t0 * t0 * b;
+                    float2 p1 = (1.0f - t1) * (1.0f - t1) * a + 2.0f * t1 * (1.0f - t1) * m + t1 * t1 * b;
                     float2 seg = p1 - p0;
                     float2 rel = p - p0;
                     float len2 = dot(seg, seg);
@@ -161,8 +161,8 @@ Shader "Custom/TransportArrowMainlandShader"
                 {
                     float t0 = min((float)i * 0.1f, 1.0f);
                     float t1 = min((float)i * 0.1f + 0.1f, 1.0f);
-                    float2 p0 = (1.0f - t0) * (1.0f - t0) * a + t0 * (1.0f - t0) * m + t0 * t0 * b;
-                    float2 p1 = (1.0f - t1) * (1.0f - t1) * a + t1 * (1.0f - t1) * m + t1 * t1 * b;
+                    float2 p0 = (1.0f - t0) * (1.0f - t0) * a + 2.0f * t0 * (1.0f - t0) * m + t0 * t0 * b;
+                    float2 p1 = (1.0f - t1) * (1.0f - t1) * a + 2.0f * t1 * (1.0f - t1) * m + t1 * t1 * b;
                     float2 seg = p1 - p0;
                     float2 rel = p - p0;
                     float len2 = dot(seg, seg);
