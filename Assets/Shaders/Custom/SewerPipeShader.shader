@@ -86,24 +86,26 @@ Shader "Custom/SewerPipeShader"
                 float d, arc;
                 SewerPolyline(p, _Start.xy, (_Start.xy + _End.xy) * 0.5f, _End.xy, d, arc);
 
-                float aa  = abs(ddy(d)) + abs(ddx(d));                 // _207
+                float a   = abs(d);                                    // _202
+                float aa  = abs(ddy(a)) + abs(ddx(a));                 // _207
                 float st  = arc * 3.5f;                                // _208
                 bool  groove = frac(st) > 0.8f;                        // _210
-                float dS  = groove ? d * 0.8f : d;                     // _213
+                float dS  = groove ? a * 0.8f : a;                     // _213
                 float r1  = _OutlineThickness + _LineThickness;        // _218
 
                 float cov1 = SdfBand(dS, r1, aa);                      // _225
                 float4 base = groove ? _ThickColor : _Color;           // _237.._239
                 // 边缘提亮带 _258
-                bool edge = groove ? (d < r1 * 1.1f && d > r1 * 0.5f)
-                                   : (d < r1 * 0.8f && d > r1 * 0.3f);
+                float dd = -d;                                         // _244: 原版用带符号距离取反, 带在"内侧"
+                bool edge = groove ? (dd < r1 * 1.1f && dd > r1 * 0.5f)
+                                   : (dd < r1 * 0.8f && dd > r1 * 0.3f);
                 float4 lit = edge ? float4(base.r * _HighlightAmount, base.g * _HighlightAmount, base.b * _HighlightAmount, base.a) : base;
 
                 float4 col2 = lerp(lit, _OutlineColor, cov1);          // _275.._277 (+alpha 1→_OutlineColor.a)
                 float  a2   = lerp(1.0f, _OutlineColor.a, cov1);       // _278
 
                 float r2   = _OutlineThickness * 2.0f + _LineThickness; // _279
-                float cov2 = SdfBand(d, r2, aa);                        // _285
+                float cov2 = SdfBand(dS, r2, aa);                        // _285
                 float fade = 1.0f - cov2;                               // _290.._292
                 return float4(col2.rgb * fade, a2 * fade);
             }
@@ -169,19 +171,21 @@ Shader "Custom/SewerPipeShader"
                 float d, arc;
                 SewerPolyline(p, _Start.xy, (_Start.xy + _End.xy) * 0.5f, _End.xy, d, arc);
 
-                float aa = abs(ddy(d)) + abs(ddx(d));
+                float a  = abs(d);
+                float aa = abs(ddy(a)) + abs(ddx(a));
                 bool  groove = frac(arc * 3.5f) > 0.8f;
-                float dS = groove ? d * 0.8f : d;
+                float dS = groove ? a * 0.8f : a;
                 float r1 = _OutlineThickness + _LineThickness;
                 float cov1 = SdfBand(dS, r1, aa);
                 float4 base = groove ? _ThickColor : _Color;
-                bool edge = groove ? (d < r1 * 1.1f && d > r1 * 0.5f)
-                                   : (d < r1 * 0.8f && d > r1 * 0.3f);
+                float dd = -d;                                         // _244: 原版用带符号距离取反, 带在"内侧"
+                bool edge = groove ? (dd < r1 * 1.1f && dd > r1 * 0.5f)
+                                   : (dd < r1 * 0.8f && dd > r1 * 0.3f);
                 float4 lit = edge ? float4(base.r * _HighlightAmount, base.g * _HighlightAmount, base.b * _HighlightAmount, base.a) : base;
                 float4 col2 = lerp(lit, _OutlineColor, cov1);
                 float  a2   = lerp(1.0f, _OutlineColor.a, cov1);
                 float r2 = _OutlineThickness * 2.0f + _LineThickness;
-                float cov2 = SdfBand(d, r2, aa);
+                float cov2 = SdfBand(dS, r2, aa);
                 float fade = 1.0f - cov2;
                 return float4(col2.rgb * fade, a2 * fade);
             }
