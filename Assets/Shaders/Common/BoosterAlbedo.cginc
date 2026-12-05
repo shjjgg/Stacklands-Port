@@ -37,9 +37,10 @@ float3 BoosterAlbedo(float2 uv, float3 worldPos)
     float  T  = 1.0 - saturate((length(cp) - 0.400390625) / aaU);
 
     // L233~L250: 箔片按视方向扭曲采样(5 倍位移 + sin/cos 0.02)
-    // L233~L235: 原版 _233.. = cb1._m4 - TEXCOORD2, 即 (相机位置 - 世界坐标);
-    //   端口原来写成 worldPos - camPos, 符号相反 → 箔片/5 倍位移方向镜像。
-    float3 viewDir = normalize(_WorldSpaceCameraPos - worldPos);
+    // L233~L235: 原版 _233.._235 = TEXCOORD2 - cb1._m4, 即 (世界坐标 - 相机位置)。
+    //   v1.69 修正: 端口之前读反了(camPos - worldPos), 符号相反 → 箔片采样坐标 fy 整体偏移 10,
+    //   有真实 _RainbowTex 时整张卡包的箔片纹理会错位(白图测不出来, 梯度图下 R 通道差 127)。
+    float3 viewDir = normalize(worldPos - _WorldSpaceCameraPos);
     float  fy = 2.0 * uv.y - 5.0 * viewDir.z;
     float  fx = (uv.x + uv.y) - 5.0 * viewDir.x + 0.02 * sin(fy * 10.0);
     float3 foil = tex2D(_RainbowTex, float2(fx, fy + 0.02 * cos(fx * 30.0))).rgb;

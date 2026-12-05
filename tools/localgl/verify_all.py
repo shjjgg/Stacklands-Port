@@ -40,6 +40,14 @@ CASES = [
        por='tools/localgl/mirror/StatusBar.frag',
        por_set=['_Color=0.2,0.4,0.3,1','_Color2=0.7,0.9,0.7,1','_Color3=0.9,0.5,0.2,1',
                 '_PauseColor=0.5,0.5,0.9,1','_FillAmount=0.35','_Pause=0']),
+  dict(name='BoosterShader(albedo)',
+       ref='shader_extract/glsl_exact/Custom__BoosterShader__08_PS.glsl',
+       ref_ov='vec4(_321,_322,_323,1.0)',
+       ref_set=['cb0._m6=1,1,1','cb0._m8=0.5,0.5,0.5','cb0._m11=0,0,0','cb1._m4=0,0,-6'],
+       tex='/tmp/white.png',
+       por='tools/localgl/mirror/BoosterShader.frag',
+       por_set=['_Color=1,1,1,1','_Color2=0.5,0.5,0.5,1','_IconColor=0,0,0,0','_IconUV=1,1,0,0',
+                '_HasIcon=1','_Foil=0','_WorldSpaceCameraPos=0,0,-6']),
   dict(name='GenericCardShader',
        ref='shader_extract/glsl_exact/Custom__GenericCardShader__16_PS.glsl',
        ref_ov='vec4(_216,_217,_218,1.0)', ref_set=['cb0._m6=1,1,1','cb0._m8=0.5,0.5,0,0','cb0._m10=0.02,0,0,0'],
@@ -52,8 +60,9 @@ def run(cmd):
 rows = []
 for c in CASES:
     a = '/tmp/va_ref.png'; b = '/tmp/va_por.png'
-    run(f"{R} {c['ref']} {a} --size {S} --override \"{c['ref_ov']}\" " + ' '.join(f'--set {s}' for s in c['ref_set']))
-    run(f"{R} {c['por']} {b} --size {S} " + ' '.join(f'--set {s}' for s in c['por_set']))
+    tex = f" --tex {c['tex']}" if c.get('tex') else ''
+    run(f"{R} {c['ref']} {a} --size {S}{tex} --override \"{c['ref_ov']}\" " + ' '.join(f'--set {s}' for s in c['ref_set']))
+    run(f"{R} {c['por']} {b} --size {S}{tex} " + ' '.join(f'--set {s}' for s in c['por_set']))
     out = subprocess.run(f"{D} {a} {b} --out /tmp/va_diff", shell=True, cwd=ROOT, capture_output=True, text=True).stdout
     j = json.loads(out.split('\n')[0])
     rows.append((c['name'], j['mean'], j['p95'], j['max'], j['over12_pct']))
