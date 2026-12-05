@@ -48,7 +48,8 @@ vec3 frag(vec2 vUv, vec3 vWp){
                 vec3 cD = mix(cC, 1.0 - cC, bIn);                    // _293~295
                 float  aa0 = max(abs(dFdx(s0)) + abs(dFdy(s0)), 1e-5);  // _300
                 float  mid0 = 0.5 - aa0 * 0.5;                          // _302
-                float  k0 = clamp01((s0 - mid0) / aa0);                // _307/_308
+                float  s1a = 1.0 - d0;                                   // _189
+                float  k0 = clamp01((s1a - mid0) / aa0);                // _304/_306/_307/_308
                 vec3 cE = mix(cD, _FaceColor.rgb, k0);               // _312~314
                 float  seamT = halfB.y - 0.9;                           // _315
                 float  inPl  = (s0 >= 0.5) ? 1.0 : 0.0;                 // _321

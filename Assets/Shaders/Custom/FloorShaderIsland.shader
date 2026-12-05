@@ -146,7 +146,11 @@ Shader "Custom/FloorShaderIsland"
                 // ---- L300~L314: 主覆盖率解析 AA 后向 _FaceColor 收 ----
                 float  aa0 = max(abs(ddx(s0)) + abs(ddy(s0)), 1e-5);  // _300
                 float  mid0 = 0.5 - aa0 * 0.5;                          // _302
-                float  k0 = saturate((s0 - mid0) / aa0);                // _307/_308
+                // v1.69 修正: 原版 _304 的被减数是 _189 = 1 - _174 (即 1-d0), 端口写成了 s0(=d0)。
+                //   这使 AA 掩码在板外恒为 1 → 整片被 _FaceColor 盖掉、水色消失。
+                //   差异热图集中在画幅上下边缘(行均值 41.4/12.8)正是这一项。
+                float  s1a = 1.0 - d0;                                   // _189
+                float  k0 = saturate((s1a - mid0) / aa0);                // _304/_306/_307/_308
                 float3 cE = lerp(cD, _FaceColor.rgb, k0);               // _312~314
 
                 // ---- L315~L333: 板缝, 门限 halfZ-0.9, 缝区取 _EdgeColor(_m11) ----
