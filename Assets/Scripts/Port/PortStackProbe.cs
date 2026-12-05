@@ -355,7 +355,9 @@ namespace StacklandsPort
                 // 背景色 = 四角里出现最多的颜色(地板)
                 Color bg = texA.GetPixel(2, 2);
                 int[] cand = { 0, 1 };
-                PortLog.Write(Tag + "严格抓取 背景色(左上角)=" + FmtColor(bg));
+                PortLog.Write(Tag + "严格抓取 背景色(左上角)=" + FmtColor(bg)
+                    + " 相机clearFlags=" + cam.clearFlags + " bgColor=" + FmtColor(cam.backgroundColor)
+                    + " 视口=" + w + "x" + h + " camPixel=" + cam.pixelWidth + "x" + cam.pixelHeight + " rect=" + cam.rect);
 
                 var sh = Shader.Find("Port/Solid");
                 if (sh == null) { PortLog.Write(Tag + "严格抓取: Port/Solid 缺失"); return; }
@@ -402,6 +404,35 @@ namespace StacklandsPort
                 others.Clear();
                 Color bgC = texA.GetPixel(2, 2);
 
+                // v1.59 A/B: 把前 3 张卡的"正面槽"(最后一个材质槽)临时换成 Port/Solid 品红, 再抓一帧。
+                // 顶带出现品红 => 几何+队列都到光栅器了, 问题在卡自身 shader; 仍为背景 => 根本没画到那儿。
+                Material[] forced = new Material[3];
+                RenderTexture rtD = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+                Material pink = new Material(Shader.Find("Port/Solid"));
+                pink.SetColor("_Color", new Color(1f, 0f, 1f, 1f));
+                for (int i = 0; i < 3 && i < mrs.Count; i++)
+                {
+                    var mm = mrs[i].sharedMaterials;
+                    if (mm == null || mm.Length < 2) continue;
+                    forced[i] = mm[mm.Length - 1];
+                    var nm2 = mm; nm2[nm2.Length - 1] = pink; mrs[i].sharedMaterials = nm2;
+                }
+                cam.targetTexture = rtD; cam.Render(); cam.targetTexture = prev;
+                var texD = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                RenderTexture.active = rtD; texD.ReadPixels(new Rect(0, 0, w, h), 0, 0, false); texD.Apply(); RenderTexture.active = null;
+                for (int i = 0; i < 3 && i < mrs.Count; i++)
+                {
+                    var b2 = mrs[i].bounds;
+                    Vector3 p2 = new Vector3(b2.center.x, b2.center.y, b2.max.z - 0.06f);
+                    Vector3 s2 = cam.WorldToScreenPoint(p2);
+                    int dx = Mathf.Clamp(Mathf.RoundToInt(s2.x * (w / (float)cam.pixelWidth)), 0, w - 1);
+                    int dy = Mathf.Clamp(Mathf.RoundToInt(s2.y * (h / (float)cam.pixelHeight)), 0, h - 1);
+                    PortLog.Write(Tag + "严格抓取 品红AB 卡" + i + " 顶带=" + FmtColor(texD.GetPixel(dx, dy))
+                        + ((texD.GetPixel(dx, dy).r > 0.8f && texD.GetPixel(dx, dy).g < 0.2f) ? "(几何到了, 卡自身shader有问题)" : "(没画到那儿: 几何/队列/被挡)"));
+                    var mm2 = mrs[i].sharedMaterials; mm2[mm2.Length - 1] = forced[i]; mrs[i].sharedMaterials = mm2;
+                }
+                UnityEngine.Object.Destroy(texD); RenderTexture.ReleaseTemporary(rtD); UnityEngine.Object.Destroy(pink);
+
                 for (int i = 0; i < mrs.Count && i < 24; i++)
                 {
                     var m = mrs[i];
@@ -420,7 +451,9 @@ namespace StacklandsPort
                       .Append(" subs=").Append((m.GetComponent<MeshFilter>() != null && m.GetComponent<MeshFilter>().sharedMesh != null) ? m.GetComponent<MeshFilter>().sharedMesh.subMeshCount : 1)
                       .Append(" mats=").Append(m.sharedMaterials != null ? m.sharedMaterials.Length : 0)
                       .Append(" vis=").Append(m.isVisible ? 1 : 0).Append(" en=").Append(m.enabled ? 1 : 0)
-                      .Append(" pos=").Append(FmtVec(b.center));
+                      .Append(" pos=").Append(FmtVec(b.center))
+                      .Append(" VisualsActive=").Append(VisActiveOf(m)).Append(" rot=").Append(FmtVec(m.transform.eulerAngles))
+                      .Append(" lpos=").Append(FmtVec(m.transform.position));
                     PortLog.Write(sb.ToString());
                     // v1.56: 沿 z 轴整条轮廓扫描(每条卡 24 点), P=有东西(纸) .=地板
                     {
@@ -476,6 +509,13 @@ namespace StacklandsPort
                 cb.Release();
                 RenderTexture.active = null;
             }
+        }
+
+        static int VisActiveOf(Renderer r)
+        {
+            var gc = r.GetComponentInParent<GameCard>();
+            if (gc == null || gc.Visuals == null) return -1;
+            return gc.Visuals.gameObject.activeSelf ? 1 : 0;
         }
 
         static string CardNameOf(Transform t)
