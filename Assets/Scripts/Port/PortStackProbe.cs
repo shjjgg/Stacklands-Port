@@ -6,6 +6,7 @@
 // 所以这里在检测到卡叠卡时, 把最底层卡的材质槽逐项打印一次(着色器/队列/混合/颜色/贴图),
 // 下一份日志就能直接定位, 不用靠猜。
 using System;
+using System.Text;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -229,6 +230,8 @@ namespace StacklandsPort
                     var rl = new List<Renderer>();
                     var c2 = root; while (c2 != null) { var rr = c2.GetComponent<Renderer>(); if (rr != null) rl.Add(rr); c2 = c2.Child; }
                     try { IsolatedDraw(Camera.main, rl); } catch (Exception e) { PortLog.Write(Tag + "隔离判定异常 " + e.GetType().Name + " " + e.Message); }
+                    _strictDone = true;
+                    try { StrictCapture(Camera.main); } catch (Exception e) { PortLog.Write(Tag + "严格抓取异常 " + e.GetType().Name + " " + e.Message); }
                 }
                 if (PortProbeFlags.Framebuffer) { try { StartCoroutine(Profile(root)); } catch { } }
             }
@@ -236,6 +239,7 @@ namespace StacklandsPort
 
 
         static bool _isolatedDone;
+        static bool _strictDone;
 
         // v1.53 隔离判定: 把每张卡的 3 个子网格分别用纯色 Unlit 画进离屏 RT(只调 Graphics.ExecuteCommandBuffer,
         //   不改任何场景对象/材质/相机状态), 再在 3 处取样点上读像素。
@@ -308,6 +312,131 @@ namespace StacklandsPort
                 if (rt != null) RenderTexture.ReleaseTemporary(rt);
                 cb.Release();
             }
+        }
+
+        // v1.55 严格抓取: 同一时刻取两份像素证据并逐卡对账
+        //   A) 实帧: cam.Render() 一次进 RT(只一次, 取完立刻恢复 targetTexture), 记录每张卡"脸上"采到的颜色
+        //   B) 隔离: 只画该卡 3 个子网格到另一张 RT(纯色, 不进主相机), 记录同一点"有没有几何"
+        //   → 产出 4 象限: 有几何+实帧有纸 = 正常; 有几何+实帧地板 = 被丢弃/被挡; 无几何 = 没提交。
+        void StrictCapture(Camera cam)
+        {
+            if (cam == null) { PortLog.Write(Tag + "严格抓取: 无相机"); return; }
+            var mrs = new List<MeshRenderer>();
+            var all = UnityEngine.Object.FindObjectsOfType<MeshRenderer>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                var m = all[i];
+                if (m == null || m.gameObject.name != "Card") continue;
+                if (!m.enabled || !m.gameObject.activeInHierarchy) continue;
+                mrs.Add(m);
+            }
+            PortLog.Write(Tag + "严格抓取: 场景里可见 Card renderer=" + mrs.Count);
+            if (mrs.Count == 0) return;
+
+            RenderTexture rtA = null, rtB = null;
+            Texture2D texA = null, texB = null;
+            Material mat = null;
+            CommandBuffer cb = new CommandBuffer();
+            RenderTexture prev = cam.targetTexture;
+            try
+            {
+                int w = Mathf.Min(Screen.width, 1024), h = Mathf.Min(Screen.height, 480);
+                rtA = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+                cam.targetTexture = rtA;
+                cam.Render();
+                cam.targetTexture = prev;
+                texA = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                RenderTexture.active = rtA;
+                texA.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+                texA.Apply();
+                RenderTexture.active = null;
+
+                // 背景色 = 四角里出现最多的颜色(地板)
+                Color bg = texA.GetPixel(2, 2);
+                int[] cand = { 0, 1 };
+                PortLog.Write(Tag + "严格抓取 背景色(左上角)=" + FmtColor(bg));
+
+                var sh = Shader.Find("Port/Solid");
+                if (sh == null) { PortLog.Write(Tag + "严格抓取: Port/Solid 缺失"); return; }
+                mat = new Material(sh);
+                rtB = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+                cb.SetRenderTarget(rtB);
+                cb.ClearRenderTarget(true, true, Color.black);
+                cb.SetViewProjectionMatrices(cam.worldToCameraMatrix, cam.projectionMatrix);
+                for (int i = 0; i < mrs.Count && i < 24; i++)
+                {
+                    var m = mrs[i];
+                    var mf = m.GetComponent<MeshFilter>();
+                    int subs = (mf != null && mf.sharedMesh != null) ? mf.sharedMesh.subMeshCount : 1;
+                    for (int si = 0; si < subs; si++)
+                    {
+                        float v = 0.3f + 0.25f * si;             // 子网格各不相同
+                        mat.SetColor("_Color", new Color(1f * v, 1f * v + 0.02f, 1f * v + 0.04f));
+                        cb.DrawRenderer(m, mat, si);
+                    }
+                }
+                Graphics.ExecuteCommandBuffer(cb);
+                texB = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                RenderTexture.active = rtB;
+                texB.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+                texB.Apply();
+                RenderTexture.active = null;
+
+                for (int i = 0; i < mrs.Count && i < 24; i++)
+                {
+                    var m = mrs[i];
+                    var b = m.bounds;
+                    string nm = CardNameOf(m.transform);
+                    // 三个采样点: 顶带(上沿内 0.06) / 面心 / 底带
+                    Vector3[] wp = {
+                        new Vector3(b.center.x, b.center.y, b.max.z - 0.06f),
+                        new Vector3(b.center.x, b.center.y, b.center.z),
+                        new Vector3(b.center.x, b.center.y, b.min.z + 0.06f)
+                    };
+                    string[] tagpt = { "顶带", "面心", "底带" };
+                    var sb = new StringBuilder();
+                    sb.Append(Tag).Append("严格抓取 卡").Append(i).Append(" ").Append(nm)
+                      .Append(" q=").Append(m.material != null ? m.material.renderQueue : -1)
+                      .Append(" subs=").Append((m.GetComponent<MeshFilter>() != null && m.GetComponent<MeshFilter>().sharedMesh != null) ? m.GetComponent<MeshFilter>().sharedMesh.subMeshCount : 1)
+                      .Append(" mats=").Append(m.sharedMaterials != null ? m.sharedMaterials.Length : 0)
+                      .Append(" vis=").Append(m.isVisible ? 1 : 0).Append(" en=").Append(m.enabled ? 1 : 0)
+                      .Append(" pos=").Append(FmtVec(b.center));
+                    PortLog.Write(sb.ToString());
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Vector3 sp = cam.WorldToScreenPoint(wp[k]);
+                        if (sp.z <= 0f) continue;
+                        int xx = Mathf.RoundToInt(sp.x * (w / (float)cam.pixelWidth));
+                        int yy = Mathf.RoundToInt(sp.y * (h / (float)cam.pixelHeight));
+                        xx = Mathf.Clamp(xx, 0, w - 1); yy = Mathf.Clamp(yy, 0, h - 1);
+                        Color real = texA.GetPixel(xx, yy);
+                        Color iso = texB.GetPixel(xx, yy);
+                        bool isFloor = (Mathf.Abs(real.r - bg.r) < 0.02f && Mathf.Abs(real.g - bg.g) < 0.02f && Mathf.Abs(real.b - bg.b) < 0.02f);
+                        bool hasGeo = iso.r > 0.02f || iso.g > 0.02f;
+                        string q4 = hasGeo ? (isFloor ? "有几何/实帧是地板(被丢弃或被挡)" : "有几何/实帧有纸(正常)") : (isFloor ? "无几何/实帧地板(根本没提交)" : "无几何/实帧有东西(别的物体)");
+                        PortLog.Write(Tag + "严格抓取 卡" + i + " " + nm + " " + tagpt[k]
+                            + " RT=(" + xx + "," + yy + ") 实帧=" + FmtColor(real) + " 隔离=" + FmtColor(iso) + " 判=" + q4);
+                    }
+                }
+            }
+            finally
+            {
+                cam.targetTexture = prev;
+                if (texA != null) UnityEngine.Object.Destroy(texA);
+                if (texB != null) UnityEngine.Object.Destroy(texB);
+                if (mat != null) UnityEngine.Object.Destroy(mat);
+                if (rtA != null) RenderTexture.ReleaseTemporary(rtA);
+                if (rtB != null) RenderTexture.ReleaseTemporary(rtB);
+                cb.Release();
+                RenderTexture.active = null;
+            }
+        }
+
+        static string CardNameOf(Transform t)
+        {
+            var gc = t.GetComponentInParent<GameCard>();
+            if (gc != null && gc.CardData != null) return gc.CardData.Name;
+            return t.parent != null ? t.parent.name : t.name;
         }
 
         static string Verdict(Color c, int k)
