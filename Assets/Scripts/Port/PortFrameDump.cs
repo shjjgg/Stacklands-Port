@@ -82,7 +82,7 @@ public class PortFrameDump : MonoBehaviour
         _slot = (_slot + 1) % Keep;
 
         // ---- 同一帧的卡状态表 ----
-        PortCardIconUv.CardUvHook.ResetCalls();
+        CardUvHook.ResetCalls();
         var cards = wm.AllCards;
         PortLog.Write("[FrameDump] slot=" + path.Substring(path.Length - 11) + " " + w + "x" + h +
                       " cards=" + cards.Count + " cam=" + cam.pixelWidth + "x" + cam.pixelHeight +
@@ -122,7 +122,7 @@ public class PortFrameDump : MonoBehaviour
                           " wrk=" + c.IsWorking + " eq=" + c.IsEquipped + " inv=" + c.ShowInventory +
                           " scr=" + Mathf.RoundToInt(sp.x) + "," + Mathf.RoundToInt(sp.y) +
                           " view=" + sp.z.ToString("F2") + " isvis=" + (cr != null && cr.isVisible) +
-                          " inF=" + inF + " wr=" + PortCardIconUv.CardUvHook.CallsOf(c.GetInstanceID()) +
+                          " inF=" + inF + " wr=" + CardUvHook.CallsOf(c.GetInstanceID()) +
                           " bnd=" + bnd + " lsc=" + lsc +
                           " | " + mats + "| " + col);
         }
