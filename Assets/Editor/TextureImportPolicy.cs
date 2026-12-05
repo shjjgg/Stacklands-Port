@@ -11,12 +11,13 @@ using UnityEngine;
 public static class TextureImportPolicy
 {
     // 准无损分级(用户确认口径):
-    //   <=512  : RGBA32 完全不压, 小图省不出多少内存, 优先零损失
-    //   <=1024 : ASTC 4x4 (8bpp, 视觉无损), 只保 1024 不缩尺寸
-    //   >1024  : ASTC 6x6, 避免单张 2048 占 4MB 级显存
+    //   <=256  : RGBA32 完全不压(极小图, 省不出内存)
+    //   <=1024 : ASTC 6x6 (3.56bpp), 骁龙660 级 GPU 显存友好
+    //   >1024  : ASTC 8x8 (2bpp), 单张 2048 不再吃 4MB 级显存
     private const TextureImporterFormat LosslessFmt = TextureImporterFormat.RGBA32;
     private const TextureImporterFormat Astc4 = TextureImporterFormat.ASTC_4x4;
     private const TextureImporterFormat Astc6 = TextureImporterFormat.ASTC_6x6;
+    private const TextureImporterFormat Astc8 = TextureImporterFormat.ASTC_8x8;
 
     [MenuItem("Stacklands/纹理导入策略/应用")]
     public static void Apply()
@@ -42,8 +43,8 @@ public static class TextureImportPolicy
                 int w, h;
                 ti.GetSourceTextureWidthAndHeight(out w, out h);
                 int m = Mathf.Max(w, h);
-                bool lossless = m <= 512;
-                var fmt = lossless ? LosslessFmt : (m <= 1024 ? Astc4 : Astc6);
+                bool lossless = m <= 256;
+                var fmt = lossless ? LosslessFmt : (m <= 1024 ? Astc6 : Astc8);
 
                 // 通用: 不读 CPU 内存, 关掉 mipmap(2D 正交相机用不到), 上限不低于原尺寸(不缩分辨率)
                 ti.isReadable = false;

@@ -181,7 +181,7 @@ public static class PortDlcBundle
         return map;
     }
 
-    // ---- 贴图平台设置: Android 用 ASTC 4x4 (DXT5 在 Android 不可用) ----
+    // ---- 贴图平台设置: Android 按尺寸分级 (低端机 骁龙660/Adeno512 显存友好) ----
 
     static void ConfigureTextures()
     {
@@ -193,7 +193,12 @@ public static class PortDlcBundle
             var importer = AssetImporter.GetAtPath(path) as TextureImporter;
             if (importer == null) continue;
             var android = importer.GetPlatformTextureSettings("Android");
-            var need = !android.overridden || android.format != TextureImporterFormat.ASTC_4x4;
+            int tw, th; importer.GetSourceTextureWidthAndHeight(out tw, out th);
+            int mx = Mathf.Max(tw, th);
+            var want = mx <= 256 ? TextureImporterFormat.RGBA32
+                     : mx <= 1024 ? TextureImporterFormat.ASTC_6x6
+                     : TextureImporterFormat.ASTC_8x8;
+            var need = !android.overridden || android.format != want;
             // 贴图本身保持 Default(不要自动切图), Sprite 一律来自 DlcSource/Sprite 单独导出的资产。
             if (importer.textureType != TextureImporterType.Default) need = true;
             if (!need) continue;
@@ -204,7 +209,7 @@ public static class PortDlcBundle
             {
                 name = "Android",
                 overridden = true,
-                format = TextureImporterFormat.ASTC_4x4,
+                format = want,
                 maxTextureSize = 2048,
                 compressionQuality = 50,
             };
