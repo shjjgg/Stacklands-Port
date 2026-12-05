@@ -118,6 +118,8 @@ Shader "Custom/FloorShaderIsland"
                 float  qy  = q0.y;
 
                 // ---- L225~L237: 最外圈水面, 半径 0.5, 命中 <0.3 ----
+                // 该 x 轴偏移待定: 原版写成 _m15.y(halfY=0), 但实测 ref 的水带在 far 角仍成立,
+                //   说明 (a) 该槽不是 _Rect.y, 或 (b) 水色另有来源。留原样, 下一轮用 bA 探针判定。
                 float3 qa = float3(max(wxs - (halfB.x + 1.0), 0.0), qy, max(wzs - (halfB.y + 1.0), 0.0));
                 float  dA = length(qa) - 0.5;                         // _234
                 float  bA = (dA <= 0.3) ? 1.0 : 0.0;                  // _237
@@ -150,13 +152,16 @@ Shader "Custom/FloorShaderIsland"
                 // ---- L315~L333: 板缝, 门限 halfZ-0.9, 缝区取 _EdgeColor(_m11) ----
                 float  seamT = halfB.y - 0.9;                           // _315
                 float  inPl  = (s0 >= 0.5) ? 1.0 : 0.0;                 // _321
-                float  m322 = inPl * step(seamT, wz1);                   // _322
+                // v1.69 修正: 原版此处抖动源是 hash(_155*600)(_191/_198), 不是 _148 那一支。
+                //   端口用 wz1(由 wz0 的哈希链得出), 0.005 的抖动与缝线判定错位 → 板缝上下各差一行。
+                float  wzS   = wz0 + Hash01(wx1 * 600.0) * 0.005;        // _191/_198/_200
+                float  m322 = inPl * step(seamT, wzS);                   // _322
                 float3 cF = lerp(cE, _EdgeColor.rgb, m322);              // _331~333
 
                 // ---- L338~L353: 缝线自身 0.01 宽, 只压暗缝区颜色 ----
                 float  axz = max(abs(ddx(wx1)) + abs(ddy(wx1)), 1e-5);
-                float  sb1 = saturate((wz1 - (seamT - 0.01)) / axz);     // _341
-                float  sb2 = saturate((wz1 - (seamT + 0.01)) / axz);     // _342
+                float  sb1 = saturate((wzS - (seamT - 0.01)) / axz);     // _341
+                float  sb2 = saturate((wzS - (seamT + 0.01)) / axz);     // _342
                 float  band = inPl * sb1 * (1.0 - sb2);                   // _346/_347
                 float3 cG = cF * (1.0 - band);                            // _351~353
 

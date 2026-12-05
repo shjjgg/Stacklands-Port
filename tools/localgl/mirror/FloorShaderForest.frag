@@ -20,7 +20,7 @@ vec3 frag(vec2 vUv, vec3 vWp){
                 vec2 pw  = vec2(jx, jz);
                 float  wsi     = _WorldSizeIncrease;
                 vec2 halfExt = vec2(_Rect.x + wsi, _Rect.z + wsi * 0.58);
-                float  rr      = abs(_Rect.w);                      // _m15.w
+                float  rr      = _Rect.w;                           // _m15.w
                 vec2 q0 = max(abs(pw) - halfExt, 0.0);
                 float  d0 = length(q0) - rr;
                 vec2 q1 = max(abs(pw) - (halfExt + 0.03), 0.0);

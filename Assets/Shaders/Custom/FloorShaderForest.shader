@@ -89,7 +89,10 @@ Shader "Custom/FloorShaderForest"
                 // 半尺寸 = _Rect.x + _WorldSizeIncrease / _Rect.z + _WorldSizeIncrease*0.58  (L115/L118)
                 float  wsi     = _WorldSizeIncrease;
                 float2 halfExt = float2(_Rect.x + wsi, _Rect.z + wsi * 0.58);
-                float  rr      = abs(_Rect.w);                      // _m15.w
+                // v1.69 修正: 原版是 `sqrt(q) - cb0._m15.w`, 而 _Rect.w = -0.43 (负),
+                //   即 sqrt + 0.43 —— 板是**向外扩 0.43**, 不是向内缩。端口原来取了 abs() 再减,
+                //   每边内缩 0.43, 四角整块错位(差异热图最差块正在四个角)。
+                float  rr      = _Rect.w;                           // _m15.w
                 // v1.69 修正: 原版是 **3D 盒 SDF**(sqrt(max(|x|-hx,0)^2 + max(|y|-hy,0)^2 + max(|z|-hz,0)^2) - r),
                 //   不是圆角矩 SDF。端口原来用 length(max(|p|-(h-r),0)) + min(max(qx,qy),0) - r,
                 //   把圆角半径从"减 r"变成"内缩 h-r", 四角与直边位置整体错 r。

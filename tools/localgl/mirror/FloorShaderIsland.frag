@@ -52,11 +52,12 @@ vec3 frag(vec2 vUv, vec3 vWp){
                 vec3 cE = mix(cD, _FaceColor.rgb, k0);               // _312~314
                 float  seamT = halfB.y - 0.9;                           // _315
                 float  inPl  = (s0 >= 0.5) ? 1.0 : 0.0;                 // _321
-                float  m322 = inPl * step(seamT, wz1);                   // _322
+                float  wzS   = wz0 + Hash01(wx1 * 600.0) * 0.005;        // _191/_198/_200
+                float  m322 = inPl * step(seamT, wzS);                   // _322
                 vec3 cF = mix(cE, _EdgeColor.rgb, m322);              // _331~333
                 float  axz = max(abs(dFdx(wx1)) + abs(dFdy(wx1)), 1e-5);
-                float  sb1 = clamp01((wz1 - (seamT - 0.01)) / axz);     // _341
-                float  sb2 = clamp01((wz1 - (seamT + 0.01)) / axz);     // _342
+                float  sb1 = clamp01((wzS - (seamT - 0.01)) / axz);     // _341
+                float  sb2 = clamp01((wzS - (seamT + 0.01)) / axz);     // _342
                 float  band = inPl * sb1 * (1.0 - sb2);                   // _346/_347
                 vec3 cG = cF * (1.0 - band);                            // _351~353
                 float  rIn  = 0.5 - _EdgeThickness;                      // _356
