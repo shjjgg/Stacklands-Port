@@ -35,6 +35,10 @@ namespace StacklandsPort
             bool _geoLogged;
             readonly HashSet<int> _skipped = new HashSet<int>();
 
+            // v1.45: 诊断日志默认全关 —— LogNear 会 FindObjectsOfType<Renderer>() 扫全场景 3700+ 个
+            //   物体并拼字符串, 真机上买包时直接卡几秒; GEO/颜色/NEAR 三类都是历史取证, 留开关不再默认跑。
+            const bool Verbose = false;
+
             // 每个卡包实例只记一次跳过原因, 免得日志刷屏
             void NoteSkip(Boosterpack bp, string why)
             {
@@ -219,8 +223,11 @@ namespace StacklandsPort
                     }
                     catch { }
 
-                    if (!_geoLogged) { _geoLogged = true; LogGeo(bp); }
-                    LogNear(bp);
+                    if (Verbose)
+                    {
+                        if (!_geoLogged) { _geoLogged = true; LogGeo(bp); }
+                        LogNear(bp);
+                    }
                     var m = bp.PackRenderer;
                     int n = m.sharedMaterials != null ? m.sharedMaterials.Length : 1;
                     for (int i = 0; i < n; i++)
@@ -234,6 +241,7 @@ namespace StacklandsPort
                     done++;
 
                     // v1.28: 卡包封面到底由哪几个颜色决定 — 打印一次材质自身调色板
+                    if (Verbose)
                     {
                         var sm = m.sharedMaterials[Mathf.Min(2, n - 1)];
                         if (sm != null)
