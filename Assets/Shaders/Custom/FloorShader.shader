@@ -76,16 +76,18 @@ Shader "Custom/FloorShader"
 
             float4 frag(v2f i) : SV_Target
             {
-                // 对应 _134.._152: uv 两次哈希位移
-                float2 p = i.uv;
-                float n1 = Hash01(p.y * 600.0);
-                float py = p.y + n1 * 0.005;
-                float n2 = Hash01(py * 300.0);
-                float px = p.x + n2 * 0.005;
+                // _134.._152: 原版用 **世界坐标相对棋盘中心**(TEXCOORD1.xz - cb2._m3.xz) 做哈希与贴图采样,
+                //   端口原来用 i.uv(0..1) —— 600 倍频哈希与 1.5 倍贴图平铺的世界尺度全错, 噪点与纹理密度差一个数量级。
+                float3 wc3 = mul(unity_ObjectToWorld, float4(0,0,0,1)).xyz;
+                float pw0x = i.worldPos.x - wc3.x;
+                float pw0z = i.worldPos.z - wc3.z;
+                float n1 = Hash01(pw0x * 600.0);          // _136/_141
+                float py = pw0z + n1 * 0.005;             // _142
+                float n2 = Hash01(py * 300.0);            // _143/_148
+                float px = pw0x + n2 * 0.005;             // _149
                 // 石板/格线: 原版 SDF 在 **世界空间 XZ**(TEXCOORD1.xz - 棋盘中心), 半径由 _Rect 给出:
                 //   half=(_Rect.x, _Rect.z), 圆角 r=|_Rect.w|, 世界单位下 dist<0 为板内。
                 // 之前用 uv*1.5 当坐标, 而 _Rect.x=4.3, 永远 dist<0 ⇒ 边界环永远不出现, 这就是"卡牌场没有边框"。
-                float3 wc3 = mul(unity_ObjectToWorld, float4(0,0,0,1)).xyz;
                 float2 pw  = i.worldPos.xz - wc3.xz;
                 // 原版 08_PS L120/L123: 半尺寸随世界的 _WorldSizeIncrease 一起长
                 //   halfX = _Rect.x + _WorldSizeIncrease
@@ -126,7 +128,7 @@ Shader "Custom/FloorShader"
 
                 // ---- L193~L214: 板缝 (_123-0.9 线 + 0.89/0.91 带解析 AA) ----
                 float  inStone = step(0.5, s185);          // L196: _258
-                float  wz = pw.y;                          // L173: _207 ≈ worldZ(+0.002 抖动)
+                float  wz = pw0z + Hash01(px * 600.0) * 0.002;   // _152/_203~_207
                 float  wx = pw.x;                          // L174: _208 ≈ worldX
                 float  seamT = halfExt.y - 0.9;            // L193: _123 - 0.9
                 float  m259 = inStone * step(seamT, wz);    // L197
@@ -149,8 +151,8 @@ Shader "Custom/FloorShader"
                 float  ring = saturate(m298) * saturate(m302);  // L223
                 albedo = lerp(albedo, _EdgeColor.rgb, ring);   // L227~L229 (_m10)
 
-                float4 mainTex = tex2D(_MainTex, i.uv);
-                albedo *= lerp(float3(1,1,1), mainTex.rgb, 0.25);
+                // 08_PS 的 albedo 到 _313.._315 为止就进入光照, 没有任何 _MainTex 乘算,
+                //   端口原来多乘了 lerp(1, _MainTex, 0.25) —— 材质贴了图时整块地板会被压暗 25%。
 
                 float4 col = SokpopShadeBase(albedo, _Glossiness, _Metallic, normalize(i.worldNormal), i.worldPos);
                 col.a = 1.0;

@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""一键对照: 原版 GLSL(glsl_exact) vs 端口实现(GLSL 镜像), 逐像素 diff。
+用法: python3 tools/localgl/verify_all.py [--size 384]
+"""
+import subprocess, sys, os, json
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+R = 'python3 tools/localgl/render.py'
+D = 'python3 tools/shot_diff.py'
+S = int(sys.argv[sys.argv.index('--size')+1]) if '--size' in sys.argv else 384
+
+CASES = [
+  # 名字, 原版 PS, 原版 override, 原版 --set, 端口镜像, 端口 --set
+  dict(name='CardBackShader',
+       ref='shader_extract/glsl_exact/Custom__CardBackShader__16_PS.glsl',
+       ref_ov='vec4(_202,_203,_204,1.0)', ref_set=['cb0._m6=1,1,1'],
+       por='tools/localgl/mirror/CardBackShader.frag', por_set=['u_color=1,1,1']),
+  dict(name='CardShaderTest(frame)',
+       ref='shader_extract/glsl_exact/Custom__CardShaderTest__16_PS.glsl',
+       ref_ov='vec4(_435,_435,_435,1.0)', ref_set=[],
+       por='/tmp/frame_port.glsl', por_set=['_Color=1,1,1,1','_Color2=1,1,1,1','_IconColor=0,0,0,0','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
+  dict(name='CardShaderTest(albedo)',
+       ref='shader_extract/glsl_exact/Custom__CardShaderTest__16_PS.glsl',
+       ref_ov='vec4(_486,_487,_488,1.0)', ref_set=['cb0._m6=1,1,1','cb0._m8=1,1,1','cb0._m10=0,0,0','cb0._m13=0,0,0'],
+       por='/tmp/fs_cardtest_mirror.glsl', por_set=['_Color=1,1,1,1','_Color2=1,1,1,1','_IconColor=0,0,0,0','_BorderColor=0,0,0,0','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
+  dict(name='FloorShader',
+       ref='shader_extract/glsl_exact/Custom__FloorShader__08_PS.glsl',
+       ref_ov='vec4(_313,_314,_315,1.0)',
+       ref_set=['cb0._m15=0,0,0,0','cb0._m16=4.3,0,3.2,-0.43','cb0._m6=0.604,0.804,0.596',
+                'cb0._m8=0.65,0.85,0.64','cb0._m10=0,0,0','cb0._m12=0.604,0.804,0.596',
+                'cb0._m18=0.06,0,0,0','cb2._m3=0,0,0'],
+       por='tools/localgl/mirror/FloorShader.frag',
+       por_set=['_WorldSizeIncrease=0','_Color=0.604,0.804,0.596,1','_Color2=0.65,0.85,0.64,1',
+                '_StoneColor=0.604,0.804,0.596,1','_StoneEdge=0.396,0.396,0.396,1','_EdgeColor=0,0,0,1',
+                '_EdgeThickness=0.06','_Rect=4.3,0,3.2,-0.43']),
+  dict(name='GenericCardShader',
+       ref='shader_extract/glsl_exact/Custom__GenericCardShader__16_PS.glsl',
+       ref_ov='vec4(_216,_217,_218,1.0)', ref_set=['cb0._m6=1,1,1','cb0._m8=0.5,0.5,0,0','cb0._m10=0.02,0,0,0'],
+       por='tools/localgl/mirror/GenericCardShader.frag', por_set=['_Color=1,1,1,1','_Size=0.5,0.5,0,0','_BorderThickness=0.02']),
+]
+
+def run(cmd):
+    subprocess.run(cmd, shell=True, cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+rows = []
+for c in CASES:
+    a = '/tmp/va_ref.png'; b = '/tmp/va_por.png'
+    run(f"{R} {c['ref']} {a} --size {S} --override \"{c['ref_ov']}\" " + ' '.join(f'--set {s}' for s in c['ref_set']))
+    run(f"{R} {c['por']} {b} --size {S} " + ' '.join(f'--set {s}' for s in c['por_set']))
+    out = subprocess.run(f"{D} {a} {b} --out /tmp/va_diff", shell=True, cwd=ROOT, capture_output=True, text=True).stdout
+    j = json.loads(out.split('\n')[0])
+    rows.append((c['name'], j['mean'], j['p95'], j['max'], j['over12_pct']))
+
+print('%-26s %8s %8s %6s %8s' % ('对照项', '均值差', 'p95', '最大', '>12占比%'))
+for n, m, p, mx, pct in rows:
+    print('%-26s %8.2f %8.0f %6.0f %8.2f' % (n, m, p, mx, pct))
