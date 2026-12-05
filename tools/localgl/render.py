@@ -44,10 +44,13 @@ def parse_blocks(src):
         order.append((blockname, inst))
     return sizes, offs, order
 
-def synth_vs(fs_src, plane=0.0):
+def synth_vs(fs_src, plane=0.0, wpname=None):
     """按 PS 的 in 声明合成 VS: 第一个 vec2=uv, 后面 vec3 依次=法线/世界坐标。"""
     ins = re.findall(r'layout\(location = (\d+), component = 0\) in (\w+) (\w+);', fs_src)
     outs, body, seen3 = [], [], 0
+    names3 = [nm for loc, ty, nm in ins if ty == 'vec3']
+    if wpname and wpname not in names3:
+        wpname = names3[0] if names3 else None   # 指定的 varying 不存在时回落到第一个 vec3
     for loc, ty, nm in ins:
         outs.append('layout(location = %s) out %s %s;' % (loc, ty, nm))
         if ty == 'vec2':
@@ -56,7 +59,12 @@ def synth_vs(fs_src, plane=0.0):
             seen3 += 1
             if plane:
                 q = 'vec2((uv.x - 0.5) * %.6f, (uv.y - 0.5) * %.6f)' % (plane, plane)
-                v = 'vec3(%s.x, 0.0, %s.y)' % (q, q) if seen3 == 1 else 'vec3(0.0, 0.0, 0.0)'
+                # wpname 指定哪个 vec3 varying 拿世界平面坐标(各 shader 放法不同, GridShader 是 TEXCOORD1)
+                if wpname:
+                    pick = (nm == wpname)
+                else:
+                    pick = (seen3 == 1)
+                v = 'vec3(%s.x, 0.0, %s.y)' % (q, q) if pick else 'vec3(0.0, 0.0, 0.0)'
             else:
                 v = 'vec3(0.0, 0.0, 1.0)' if seen3 == 1 else 'vec3(uv * 2.0 - 1.0, 0.0)'
         else:
@@ -74,7 +82,8 @@ def main():
     ap.add_argument('--tex', default=None)
     ap.add_argument('--set', action='append', default=[])
     ap.add_argument('--override', action='append', default=[], help='把 SV_Target 替换成该表达式')
-    ap.add_argument('--plane', type=float, default=0.0, help='首个 vec3 varying 取 uv 平面世界坐标, 参数为总跨度')
+    ap.add_argument('--plane', type=float, default=0.0, help='把 uv 映射成世界平面, 参数为总跨度')
+    ap.add_argument('--wpname', default=None, help='指定拿世界平面的 vec3 varying 名(如 TEXCOORD1)')
     a = ap.parse_args()
     egl_ctx()
     from OpenGL import GL
@@ -99,7 +108,7 @@ def main():
             if expr.startswith('vec4('):
                 expr = '(%s).rgb' % expr
             fs_src = fs_src.replace('return albedo;', 'return %s;' % expr)
-    vs_src = synth_vs(fs_src, a.plane)
+    vs_src = synth_vs(fs_src, a.plane, a.wpname)
 
     def mk(src, kind):
         sh = GL.glCreateShader(kind); GL.glShaderSource(sh, src); GL.glCompileShader(sh)
