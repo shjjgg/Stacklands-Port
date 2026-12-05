@@ -17,6 +17,7 @@ namespace StacklandsPort
         static PortCardIconUv _inst;
         readonly Dictionary<int, Vector4> _logged = new Dictionary<int, Vector4>();
         readonly MaterialPropertyBlock _pb = new MaterialPropertyBlock();
+        static readonly HashSet<int> _hooked = new HashSet<int>();
         int _applied;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -67,6 +68,15 @@ namespace StacklandsPort
                 mr.SetPropertyBlock(_pb, 2);
                 done++;
 
+                // v1.63 关键修复: GameCard.Update() 每帧都执行 SetColors() ->
+                //   CardRenderer.SetPropertyBlock(propBlock, 2)  (GameCard.cs L625/L1035)
+                // 而那个 block 里**没有** _IconUV 这一项。于是本函数 0.4s 一次的注入每帧被覆盖,
+                // 卡面 t1 采样回到 0..1 全图集 → 插画整块糊住/像褪成纸色, 表现就是"时好时坏"。
+                // 唯一能稳定获胜的时机是 OnWillRenderObject(所有 Update/LateUpdate 之后、该 renderer 绘制之前)。
+                int goId = mr.gameObject.GetInstanceID();
+                if (_hooked.Add(goId))
+                    mr.gameObject.AddComponent<CardUvHook>();
+
                 int key = tex.GetInstanceID();
                 if (!_logged.ContainsKey(key))
                 {
@@ -79,6 +89,34 @@ namespace StacklandsPort
                 }
             }
             _applied = done;
+        }
+    }
+
+    /// 每帧在真正绘制前把 _IconUV 写进该卡 2 号槽的属性块, 保证不被 GameCard.SetColors() 覆盖掉。
+    public class CardUvHook : MonoBehaviour
+    {
+        static readonly MaterialPropertyBlock _pb = new MaterialPropertyBlock();
+
+        void OnWillRenderObject()
+        {
+            var c = GetComponentInParent<GameCard>();
+            if (c == null || c.IconRenderer == null || c.CardRenderer == null) return;
+            var sp = c.IconRenderer.sprite;
+            if (sp == null) return;
+            var tex = sp.texture;
+            if (tex == null) return;
+
+            Rect r = sp.textureRect;
+            if (r.width <= 0f || r.height <= 0f) r = sp.rect;
+            bool subRect = r.width < tex.width - 1f || r.height < tex.height - 1f;
+            Vector4 uv = subRect
+                ? new Vector4(r.width / tex.width, r.height / tex.height, r.x / tex.width, r.y / tex.height)
+                : new Vector4(1f, 1f, 0f, 0f);
+
+            var mr = c.CardRenderer;
+            mr.GetPropertyBlock(_pb, 2);
+            _pb.SetVector("_IconUV", uv);
+            mr.SetPropertyBlock(_pb, 2);
         }
     }
 }
