@@ -406,6 +406,9 @@ namespace StacklandsPort
 
             // v1.41 换问法: 不依赖材质槽, 直接问"谁盖住了那个点"(见 WhoCovers 注释)
             yield return WhoCovers(cam, rds);
+
+            // v1.42 直读深度: 条带那一点的"真实眼深度"到底属于谁(见 DepthProbe 注释)
+            yield return DepthProbe(cam, rds);
         }
 
         // v1.39/v1.40 把"颜色 pass 越界 / 阴影 / Deferred / depth bias"全排掉了, 但"关掉前卡
@@ -520,6 +523,146 @@ namespace StacklandsPort
             }
             finally { UnityEngine.Object.Destroy(mag); }
             PortLog.Write(Tag + "盖主 结束");
+        }
+
+        // v1.42: 全场景反查(WhoCovers)出现互相矛盾的结果 —— 关掉卡 renderer 条带仍是草地,
+        //   但 ZTestAlways 让同一张卡画出了纸色。既然"谁画的"分不清, 就直接量深度:
+        //   把 _CameraDepthTexture 编码成颜色读回来, 在条带像素上拿到"最近表面的眼深度",
+        //   再和三个候选平面(基卡顶面 / 前卡顶面 / 地面)的解析深度对比。
+        //   差 0 → 两平面共面打架(加 1 LSB Offset 即可); 偏向某一边 → 直接点名谁在该像素更近。
+        static Texture2D GrabDepth(Camera cam, Material mat)
+        {
+            int W = Mathf.Clamp(Screen.width / 2, 64, 640);
+            int H = Mathf.Clamp(Mathf.RoundToInt(W * (float)Screen.height / Mathf.Max(1, Screen.width)), 64, 720);
+            RenderTexture rtC = null, rtD = null;
+            RenderTexture prevAct = RenderTexture.active;
+            try
+            {
+                rtC = RenderTexture.GetTemporary(W, H, 24, RenderTextureFormat.ARGB32);
+                var old = cam.targetTexture;
+                cam.targetTexture = rtC;
+                cam.Render();
+                cam.targetTexture = old;
+
+                rtD = RenderTexture.GetTemporary(W, H, 0, RenderTextureFormat.ARGB32);
+                Graphics.Blit(null, rtD, mat);
+
+                RenderTexture.active = rtD;
+                var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+                tex.ReadPixels(new Rect(0f, 0f, W, H), 0, 0);
+                tex.Apply();
+                return tex;
+            }
+            catch (Exception e)
+            {
+                PortLog.Write(Tag + "深度 取帧异常 " + e.GetType().Name + ":" + e.Message);
+                return null;
+            }
+            finally
+            {
+                RenderTexture.active = prevAct;
+                if (rtC != null) RenderTexture.ReleaseTemporary(rtC);
+                if (rtD != null) RenderTexture.ReleaseTemporary(rtD);
+            }
+        }
+
+        static float EyeOf(Vector3 world, Camera cam)
+        {
+            return Vector3.Dot(world - cam.transform.position, cam.transform.forward);
+        }
+
+        static float DecodeEye(Color c) { return c.r * 255f + c.g; }
+
+        // 三态深度: 全场景 / 关前卡 / 只留前卡。对比条带像素的眼深度, 直接点名"谁在该像素离相机更近"。
+        IEnumerator DepthProbe(Camera cam, List<Renderer> rds)
+        {
+            var sh = Resources.Load<Shader>("DepthVis");
+            if (sh == null) sh = Shader.Find("Port/DepthVis");
+            if (sh == null) { PortLog.Write(Tag + "深度 找不到 shader Port/DepthVis"); yield break; }
+            if (rds == null || rds.Count < 2) yield break;
+
+            var front = rds[rds.Count - 1];
+            var baseRd = rds[0];
+            for (int i = 0; i < rds.Count && i < 6; i++)
+                PortLog.Write(Tag + "深度 卡" + i + " " + PathOf(rds[i])
+                    + " y=" + rds[i].bounds.max.y.ToString("F3")
+                    + " z=" + rds[i].bounds.min.z.ToString("F3") + "~" + rds[i].bounds.max.z.ToString("F3"));
+
+            float x0 = baseRd.bounds.center.x, y0 = baseRd.bounds.max.y + 0.002f;
+            float top = front.bounds.max.z;
+            Vector3[] pts = {
+                new Vector3(x0, y0, top + 0.10f),
+                new Vector3(x0, y0, top + 0.06f),
+                new Vector3(x0, y0, top + 0.02f),
+                new Vector3(x0, y0, top - 0.10f)
+            };
+            string[] names = { "+0.10", "+0.06", "+0.02", "-0.10" };
+
+            var prevMode = cam.depthTextureMode;
+            var all = UnityEngine.Object.FindObjectsOfType<Renderer>();
+            bool[] kept = new bool[all.Length];
+            Material mat = null;
+            try
+            {
+                cam.depthTextureMode |= DepthTextureMode.Depth;
+                mat = new Material(sh);
+                PortLog.Write(Tag + "深度 三态开始 上沿z=" + top.ToString("F3") + " 基卡顶y="
+                    + baseRd.bounds.max.y.ToString("F3") + " 前卡顶y=" + front.bounds.max.y.ToString("F3")
+                    + " 场景renderer=" + all.Length + " mode=" + cam.depthTextureMode);
+
+                // A 全场景
+                MeasureDepth(cam, mat, "A全场景", pts, names, front, baseRd);
+
+                // B 关前卡(只关这一个 renderer)
+                for (int i = 0; i < all.Length; i++) kept[i] = all[i].enabled;
+                front.enabled = false;
+                MeasureDepth(cam, mat, "B关前卡", pts, names, front, baseRd);
+
+                // C 只留前卡(含其所有子物体 renderer)
+                for (int i = 0; i < all.Length; i++) all[i].enabled = false;
+                var sub = front.GetComponentsInChildren<Renderer>(true);
+                foreach (var r in sub) r.enabled = true;
+                MeasureDepth(cam, mat, "C只前卡", pts, names, front, baseRd);
+            }
+            finally
+            {
+                for (int i = 0; i < all.Length && i < kept.Length; i++) { if (all[i] != null) all[i].enabled = kept[i]; }
+                cam.depthTextureMode = prevMode;
+                if (mat != null) UnityEngine.Object.Destroy(mat);
+            }
+            PortLog.Write(Tag + "深度 结束");
+        }
+
+        static void MeasureDepth(Camera cam, Material mat, string tag, Vector3[] pts, string[] names, Renderer front, Renderer baseRd)
+        {
+            Texture2D tex = GrabDepth(cam, mat);
+            if (tex == null) { PortLog.Write(Tag + "深度 " + tag + " 取帧失败"); return; }
+            try
+            {
+                Vector3 camPos = cam.transform.position;
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    var vp = cam.WorldToViewportPoint(pts[i]);
+                    int px = Mathf.Clamp(Mathf.RoundToInt(vp.x * tex.width), 0, tex.width - 1);
+                    int py = Mathf.Clamp(Mathf.RoundToInt(vp.y * tex.height), 0, tex.height - 1);
+                    float rawD = DecodeEye(tex.GetPixel(px, py));
+                    float eyeBase = EyeOf(pts[i], cam);
+                    Vector3 dir = (pts[i] - camPos).normalized;
+                    float eyeFront = -1f, hitZ = -1f;
+                    if (Mathf.Abs(dir.y) > 1e-5f)
+                    {
+                        float tF = (front.bounds.max.y - camPos.y) / dir.y;
+                        if (tF > 0f) { var p = camPos + dir * tF; eyeFront = EyeOf(p, cam); hitZ = p.z; }
+                    }
+                    PortLog.Write(Tag + "深度 " + tag + " " + names[i] + " px=" + px + "," + py
+                        + " 眼深=" + rawD.ToString("F3")
+                        + " 点解析=" + eyeBase.ToString("F3")
+                        + " 前卡面=" + (eyeFront > 0f ? eyeFront.ToString("F3") + "(z=" + hitZ.ToString("F3") + ")" : "miss")
+                        + " d前=" + (eyeFront > 0f ? (rawD - eyeFront).ToString("F3") : "?")
+                        + " d点=" + (rawD - eyeBase).ToString("F3"));
+                }
+            }
+            finally { UnityEngine.Object.Destroy(tex); }
         }
 
         static Color Pick(Texture2D tex, Camera cam, Vector3 world)
@@ -759,7 +902,7 @@ namespace StacklandsPort
             }
             catch (Exception e)
             {
-                err = e.GetType().Name + ":" + e.Message;
+                PortLog.Write(Tag + "深度 取帧异常 " + e.GetType().Name + ":" + e.Message);
                 return null;
             }
             finally
