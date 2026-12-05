@@ -86,7 +86,12 @@ def main():
     fs_src = convert(open(a.ps, encoding='utf-8').read())
     for ov in a.override:
         fs_src = re.sub(r'SV_Target\.[xyz] = [^;]*;', '', fs_src)
-        fs_src = fs_src.replace('SV_Target.w = 1.0;', 'SV_Target = %s;' % ov)
+        if 'SV_Target.w = 1.0;' in fs_src:
+            fs_src = fs_src.replace('SV_Target.w = 1.0;', 'SV_Target = %s;' % ov)
+        else:
+            # 有的 shader 逐分量写 x/y/z 且没有 .w 赋值(如 GridShader), 这时把截取插到 main 末尾
+            head, tail = fs_src.rsplit('}', 1)
+            fs_src = head + '\n    SV_Target = %s;\n}' % ov + tail
         # 端口 mirror 是 `vec3 frag(...) { ... return albedo; }`，中间量在函数内，
         # 只能靠替换 return 语句来截取(之前 --override 对 mirror 静默失效就是这个原因)。
         if 'return albedo;' in fs_src:

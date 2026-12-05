@@ -13,6 +13,8 @@ def convert(src):
     s = re.sub(r'#version 450(?! core)', '#version 450 core', src)
     s = re.sub(r'#extension GL_EXT_\w+ : (require|enable)\n', '', s)
     s = re.sub(r'layout\(set = \d+, binding = \d+, std140\)', 'layout(std140)', s)
+    # GridShader 等用 scalar 布局块; 我们的对照只需要按名写成员, 换成 std140 让 render.py 的偏移自算生效
+    s = re.sub(r'layout\(set = \d+, binding = \d+, scalar\)', 'layout(std140)', s)
     # 分离式采样器/纹理声明：整行删除
     s = '\n'.join(l for l in s.split('\n')
                   if not re.match(r'\s*(layout\(set[^)]*\)\s*)?uniform\s+(sampler|texture2D|texture3D|textureCube|texture2DArray)\s+(s\d+|t\d+)\s*;', l))
