@@ -50,6 +50,15 @@ namespace StacklandsPort
                     var m = mats[i];
                     if (m == null || m.shader == null) continue;
                     if (m.shader.name != "Custom/CardShaderTest") continue;
+                    // v1.66: 卡面 shader 声明过 INSTANCING_ON 却没有 per-instance 矩阵宏。
+                    // 材质一旦开启 GPU 实例化, 同材质的第 2 张卡起会被并进同一次实例化绘制,
+                    // 每张卡都拿同一个 unity_ObjectToWorld → 卡纸四边形塌掉, 只剩名字/徽标。
+                    // 这就是"场景里出现同名卡才坏"的根因, 这里把实例化关死。
+                    if (m.enableInstancing)
+                    {
+                        m.enableInstancing = false;
+                        PortLog.Write(Tag + "关闭实例化 " + m.name);
+                    }
                     _cardFronts[m.GetInstanceID()] = m;
                 }
             }

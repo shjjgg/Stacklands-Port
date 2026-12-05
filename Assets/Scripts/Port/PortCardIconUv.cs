@@ -63,6 +63,7 @@ namespace StacklandsPort
                     ? new Vector4(r.width / tex.width, r.height / tex.height, r.x / tex.width, r.y / tex.height)
                     : new Vector4(1f, 1f, 0f, 0f);
 
+                _pb.Clear();                       // v1.66: 属性块必须先清, 否则上一张卡的属性会带过来
                 mr.GetPropertyBlock(_pb, 2);
                 _pb.SetVector("_IconUV", uv);
                 mr.SetPropertyBlock(_pb, 2);
@@ -95,7 +96,9 @@ namespace StacklandsPort
     /// 每帧在真正绘制前把 _IconUV 写进该卡 2 号槽的属性块, 保证不被 GameCard.SetColors() 覆盖掉。
     public class CardUvHook : MonoBehaviour
     {
-        static readonly MaterialPropertyBlock _pb = new MaterialPropertyBlock();
+        // v1.66: 由 static 改为每实例一块。原来全工程共用一个块, GetPropertyBlock 不清空,
+        // 会把上一张卡的 _Color/_IconTex/_Damaged 等一路带下去, 同名卡之间互相污染。
+        readonly MaterialPropertyBlock _pb = new MaterialPropertyBlock();
 
         // v1.64 取证: Unity 到底有没有把这个 renderer 交给绘制(OnWillRenderObject 被调用即说明过了剔除)
         static readonly Dictionary<int, int> _calls = new Dictionary<int, int>();
@@ -125,6 +128,7 @@ namespace StacklandsPort
                 : new Vector4(1f, 1f, 0f, 0f);
 
             var mr = c.CardRenderer;
+            _pb.Clear();
             mr.GetPropertyBlock(_pb, 2);
             _pb.SetVector("_IconUV", uv);
             mr.SetPropertyBlock(_pb, 2);

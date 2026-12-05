@@ -37,7 +37,10 @@ Shader "Custom/CardShaderTest"
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" }
+        // v1.66: 卡面顶点处理器要读 unity_ObjectToWorld(算 worldPos/worldNormal)。
+        // 一旦被动态合批/GPU 实例化合并, 同材质的多张"同名卡"会共用一个物体矩阵,
+        // 卡纸四边形被压到一处或退化 → 只剩 TMP 名字和计数徽标, 就是"同名卡一出现就坏"。
+        Tags { "RenderType"="Opaque" "DisableBatching"="True" }
 
         Pass
         {
@@ -50,7 +53,7 @@ Shader "Custom/CardShaderTest"
             #pragma fragment frag
             #include "UnityCG.cginc"
             #include "../Common/SokpopLit.cginc"
-            #pragma multi_compile __ STEREO_INSTANCING_ON UNITY_SINGLE_PASS_STEREO STEREO_MULTIVIEW_ON STEREO_CUBEMAP_RENDER_ON INSTANCING_ON
+            #pragma multi_compile __ STEREO_INSTANCING_ON UNITY_SINGLE_PASS_STEREO STEREO_MULTIVIEW_ON STEREO_CUBEMAP_RENDER_ON
             #pragma multi_compile __ FOG_LINEAR FOG_EXP FOG_EXP2 DIRECTIONAL LIGHTPROBE_SH DYNAMICLIGHTMAP_ON LIGHTMAP_ON LIGHTMAP_SHADOW_MIXING DIRLIGHTMAP_COMBINED VERTEXLIGHT_ON POINT SPOT POINT_COOKIE DIRECTIONAL_COOKIE EDITOR_VISUALIZATION SHADOWS_SHADOWMASK SHADOWS_SCREEN SHADOWS_DEPTH SHADOWS_CUBE UNITY_HDR_ON
 
             float4 _Color; float4 _Color2;
@@ -114,7 +117,7 @@ Shader "Custom/CardShaderTest"
             #include "UnityCG.cginc"
             #include "../Common/SokpopLit.cginc"
             #pragma multi_compile_fwdadd_fullshadows
-            #pragma multi_compile __ STEREO_INSTANCING_ON UNITY_SINGLE_PASS_STEREO STEREO_MULTIVIEW_ON STEREO_CUBEMAP_RENDER_ON INSTANCING_ON
+            #pragma multi_compile __ STEREO_INSTANCING_ON UNITY_SINGLE_PASS_STEREO STEREO_MULTIVIEW_ON STEREO_CUBEMAP_RENDER_ON
             #pragma multi_compile __ FOG_LINEAR FOG_EXP FOG_EXP2 DIRECTIONAL LIGHTPROBE_SH DYNAMICLIGHTMAP_ON LIGHTMAP_ON LIGHTMAP_SHADOW_MIXING DIRLIGHTMAP_COMBINED VERTEXLIGHT_ON POINT SPOT POINT_COOKIE DIRECTIONAL_COOKIE EDITOR_VISUALIZATION SHADOWS_SHADOWMASK SHADOWS_SCREEN SHADOWS_DEPTH SHADOWS_CUBE UNITY_HDR_ON
 
             float4 _Color; float4 _Color2; float4 _IconColor; float4 _BorderColor;
