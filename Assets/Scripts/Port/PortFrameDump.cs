@@ -82,7 +82,6 @@ public class PortFrameDump : MonoBehaviour
         _slot = (_slot + 1) % Keep;
 
         // ---- 同一帧的卡状态表 ----
-        CardUvHook.ResetCalls();
         var cards = wm.AllCards;
         PortLog.Write("[FrameDump] slot=" + path.Substring(path.Length - 11) + " " + w + "x" + h +
                       " cards=" + cards.Count + " cam=" + cam.pixelWidth + "x" + cam.pixelHeight +
@@ -112,7 +111,20 @@ public class PortFrameDump : MonoBehaviour
             var planes = GeometryUtility.CalculateFrustumPlanes(cam);
             bool inF = cr != null && GeometryUtility.TestPlanesAABB(planes, cr.bounds);
             string bnd = cr == null ? "-" : (cr.bounds.size.x.ToString("F2") + "x" + cr.bounds.size.y.ToString("F2") + "x" + cr.bounds.size.z.ToString("F2"));
-            string lsc = cr == null ? "-" : cr.transform.lossyScale.x.ToString("F2");
+            Vector3 ls3 = cr == null ? Vector3.zero : cr.transform.lossyScale;
+            string lsc = ls3.x.ToString("F3") + "," + ls3.y.ToString("F3") + "," + ls3.z.ToString("F3");
+            var e = c.transform.eulerAngles;
+            string eul = e.x.ToString("F1") + "," + e.y.ToString("F1") + "," + e.z.ToString("F1");
+            var rls = c.transform.lossyScale;
+            string rsc = rls.x.ToString("F2") + "," + rls.y.ToString("F2") + "," + rls.z.ToString("F2");
+            string vis = "-";
+            if (c.Visuals != null)
+            {
+                var vs = c.Visuals.localScale; var ve = c.Visuals.localEulerAngles;
+                vis = "visLs=" + vs.x.ToString("F3") + "," + vs.y.ToString("F3") + "," + vs.z.ToString("F3") +
+                      " visRot=" + ve.x.ToString("F1") + "," + ve.y.ToString("F1") + "," + ve.z.ToString("F1") +
+                      " visAct=" + c.Visuals.gameObject.activeInHierarchy;
+            }
             PortLog.Write("[FrameDump] 卡" + i + " " + (c.CardData != null ? c.CardData.Name : "?") +
                           " pos=" + c.transform.position.x.ToString("F2") + "," + c.transform.position.y.ToString("F3") + "," + c.transform.position.z.ToString("F2") +
                           " scl=" + c.transform.localScale.x.ToString("F2") +
@@ -123,9 +135,10 @@ public class PortFrameDump : MonoBehaviour
                           " scr=" + Mathf.RoundToInt(sp.x) + "," + Mathf.RoundToInt(sp.y) +
                           " view=" + sp.z.ToString("F2") + " isvis=" + (cr != null && cr.isVisible) +
                           " inF=" + inF + " wr=" + CardUvHook.CallsOf(c.GetInstanceID()) +
-                          " bnd=" + bnd + " lsc=" + lsc +
+                          " bnd=" + bnd + " lsc=" + lsc + " eul=" + eul + " rsc=" + rsc + " " + vis +
                           " | " + mats + "| " + col);
         }
+        CardUvHook.ResetCalls();
     }
 }
 #endif

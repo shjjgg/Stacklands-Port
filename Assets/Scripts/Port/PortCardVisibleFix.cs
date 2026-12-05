@@ -33,7 +33,7 @@ public class PortCardVisibleFix : MonoBehaviour
     static PortCardVisibleFix _inst;
     float _t;
     int _lastKey = -1;
-    int _sumHost, _sumFace;
+    int _sumHost, _sumFace, _sumUpright;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -52,7 +52,7 @@ public class PortCardVisibleFix : MonoBehaviour
         if (cards == null) return;
 
         bool paused = wm.PhysicsTimeScale == 0f;
-        int host = 0, face = 0;
+        int host = 0, face = 0, upright = 0;
         for (int i = 0; i < cards.Count; i++)
         {
             var c = cards[i];
@@ -73,9 +73,26 @@ public class PortCardVisibleFix : MonoBehaviour
                 c.FaceUp = true;
                 face++;
             }
+
+            // C) v1.65: 卡"立起来"变成一条细线。
+            //    原版躺在桌面时 root 的欧拉角 x 只能是 270(FaceUp) 或 90(背面), z=0;
+            //    x 落在 0/180 附近 = plane 与视线共面 -> 屏幕里只剩一条 1px 的线(截图里的幽灵卡就是它)。
+            //    这里只清理"落单的普通卡", 工作/装备中的卡由宿主槽位定位, 不动。
+            if (!c.IsDemoCard && c.Parent == null && !c.IsWorking && !c.IsEquipped)
+            {
+                float ex = c.transform.eulerAngles.x;
+                if (ex < 25f || Mathf.Abs(ex - 180f) < 25f)
+                {
+                    var le = c.transform.localEulerAngles;
+                    float want = c.FaceUp ? 90f : 270f;
+                    c.transform.localRotation = Quaternion.Euler(want, le.y, 0f);
+                    upright++;
+                }
+            }
         }
         _sumHost += host;
         _sumFace += face;
+        _sumUpright += upright;
 
         _t += Time.deltaTime;
         if (_t < 3f) return;
@@ -83,8 +100,8 @@ public class PortCardVisibleFix : MonoBehaviour
         int key = cards.Count * 1000000 + (_sumHost % 1000) * 1000 + (_sumFace % 1000);
         if (key == _lastKey) return;
         _lastKey = key;
-        PortLog.Write("[CardVisibleFix] 本帧本次 开宿主=" + host + " 翻正=" + face +
-                      " 累计 开宿主=" + _sumHost + " 翻正=" + _sumFace +
+        PortLog.Write("[CardVisibleFix] 本帧本次 开宿主=" + host + " 翻正=" + face + " 扶平=" + upright +
+                      " 累计 开宿主=" + _sumHost + " 翻正=" + _sumFace + " 扶平=" + _sumUpright +
                       " 卡数=" + cards.Count + " PhysicsTimeScale=" + wm.PhysicsTimeScale.ToString("F2") +
                       " IsPlaying=" + (wm.PhysicsTimeScale > 0f));
     }
