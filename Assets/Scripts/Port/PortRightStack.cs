@@ -1,13 +1,13 @@
-// PortRightStack.cs — 右侧竖排补两个原生件按钮 (v1.79)
+// PortRightStack.cs — 右侧补一颗速度快捷键 + 时间格子可点 (v1.81)
 //
-// 需求(用户):
-//  1) 对齐键下面再加一个「速度」键 —— 管普通速度/加速/暂停, 图案照样用原版 Speed0/Speed1/Speed10;
-//  2) 原来右上角那个速度键的位置改成「点一下直接进设置」。
+// 需求(用户, 最终口径):
+//  1) 废弃齿轮(设置)按钮 —— 不碰原版 UI;
+//  2) 原版右上角的▶速度键、时间格子、计数条一律原样保留;
+//  3) 只额外加两颗: 对齐键(见 PortAlignButton) + 它下面的「速度」快捷键(暂停/普通/加速, 原版图标);
+//  4) 点右上角「显示时间的格子」= 进暂停菜单(PauseScreen), 等同原版 TogglePause 的路子。
 //
-// 做法: 不改 GameScripts.dll。按钮全部用原版件(纸面 sprite/CustomButton/点击音效/悬停)
-//  —— 模板与 PortAlignButton 同一套几何匹配。速度键点击等价于原版 GameSpeedButton 的循环
-//  (0 → 1 → 5 → 0, GameScreen.Update 里 gameSpeedButtonClicked 分支);
-//  设置键点击 = GameCanvas.instance.SetScreen<OptionsScreen>() (原版设置页入口, 与 AccessibilityScreen 同路径)。
+// 做法: 不改 GameScripts.dll, 也不改原版布局。速度键点击等价于原版 GameScreen.Update 的循环
+//  (0 → 1 → 5 → 0); 时间格子用一层透明遮罩接点击, 遮罩右边界避开原版▶, 不给原版按钮挡路。
 #if UNITY_EDITOR || UNITY_ANDROID
 using System;
 using System.Collections;
@@ -22,9 +22,8 @@ namespace StacklandsPort
 
         static PortRightStack _inst;
         GameObject _speedGo;
-        GameObject _setGo;
+        GameObject _timeTap;
         Image _speedIcon;
-        Sprite _gear;
         int _iconSpeed = -1;
         bool _built;
         float _nextTry;
@@ -38,12 +37,7 @@ namespace StacklandsPort
             _inst = go.AddComponent<PortRightStack>();
         }
 
-        void Start()
-        {
-            var tex = Resources.Load<Texture2D>("PortGearIcon");
-            if (tex != null) _gear = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
-            else PortLog.Write(Tag + "缺少 Resources/PortGearIcon.png, 设置键图标退化为纯色块");
-        }
+        void Start() { }
 
         void Update()
         {
@@ -57,6 +51,10 @@ namespace StacklandsPort
                 return;
             }
             RefreshSpeedIcon();
+            if (_timeTap == null)
+            {   // 首帧 TimeRect 还没就绪时补挂(只补遮罩, 不再重建按钮)
+                try { TryAttachTimeCellTap(GameCanvas.instance.CurrentScreen as GameScreen); } catch { }
+            }
         }
 
         // 模板: 整屏 CustomButton 里挑最像图标键的(与 PortAlignButton 同一口径)
@@ -131,34 +129,17 @@ namespace StacklandsPort
             var host = hudCanvas != null ? hudCanvas.transform : srcRt.parent;
             var srcIcon = FindIconChild(srcRt, srcImg);
 
-            // ---- 1) 对齐键下面那个: 速度键 ----
+            // ---- 1) 对齐键下面那颗: 速度快捷键(原版图标, 0/1/5 循环) ----
             var speedGo = MakeButton(host, src, srcImg, srcIcon, "PortSpeedButton", new Vector2(-18f, -124f),
                                      new Vector2(110f, 110f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
                                      "速度", "点一下依次切换 暂停 → 普通 → 加速。");
-            var cbSpeed = speedGo.GetComponent<CustomButton>();
-            cbSpeed.Clicked += OnSpeedClicked;
+            speedGo.GetComponent<CustomButton>().Clicked += OnSpeedClicked;
             _speedGo = speedGo;
 
-            // ---- 2) 右上角那颗: 改成设置键(顶替原版 GameSpeedButton 的位置) ----
-            GameObject setGo;
-            bool replacedOriginal = false;
-            // 固定贴在屏幕右上角(锚点 1,1)。不跟原版那颗的父节点走 —— 它的父是顶部那条细计数条,
-            // 照抄 anchor 会落到那条小条的右上(老 v1.50 踩过同样的坑)。
-            setGo = MakeButton(host, src, srcImg, srcIcon, "PortSettingsButton", new Vector2(-18f, -24f),
-                               new Vector2(110f, 110f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                               "设置", "打开原版设置页。");
-            var gsb = gc.GameSpeedButton;
-            if (gsb != null)
-            {
-                // 速度循环已经搬到对齐键下面那颗, 原版右上这颗让位给设置
-                try { if (gsb.Image != null) gsb.Image.raycastTarget = false; } catch { }
-                gsb.gameObject.SetActive(false);
-                replacedOriginal = true;
-            }
-            setGo.GetComponent<CustomButton>().Clicked += OnSettingsClicked;
-            _setGo = setGo;
+            // ---- 2) 原版 UI 一律保持原样: ▶ 速度键/时间格子/计数条都不动, 只给时间格子加点击层 ----
+            TryAttachTimeCellTap(gc);
 
-            PortLog.Write(Tag + "已建 速度键+设置键, 设置键顶替原版=" + replacedOriginal
+            PortLog.Write(Tag + "已建 速度快捷键; 时间格子可点=" + (_timeTap != null)
                 + " 模板=" + src.name + " host=" + host.name);
             return true;
         }
@@ -223,8 +204,7 @@ namespace StacklandsPort
             iimg.preserveAspect = true;
             iimg.raycastTarget = false;
 
-            if (name == "PortSettingsButton") iimg.sprite = _gear;
-            else { _speedIcon = iimg; }   // 速度键图标每帧按 SpeedUp 换
+            _speedIcon = iimg;   // 速度键图标每帧按 SpeedUp 换
             return go;
         }
 
@@ -257,14 +237,66 @@ namespace StacklandsPort
             catch (Exception e) { PortLog.Write(Tag + "速度切换失败 " + e.GetType().Name + " " + e.Message); }
         }
 
-        void OnSettingsClicked()
+        // 时间格子(TimeRect)点一下 = 原版暂停路子: TogglePause 会把 CurrentGameState 置 Paused 并 SetScreen<PauseScreen>()
+        void OnTimeCellClicked()
         {
             try
             {
-                GameCanvas.instance.SetScreen<OptionsScreen>();
-                PortLog.Write(Tag + "打开 OptionsScreen");
+                var wm = WorldManager.instance;
+                if (wm == null) return;
+                if (!(GameCanvas.instance.CurrentScreen is GameScreen)) return;
+                wm.TogglePause();
+                PortLog.Write(Tag + "时间格子 -> 暂停菜单 state=" + wm.CurrentGameState);
             }
-            catch (Exception e) { PortLog.Write(Tag + "打开设置失败 " + e.GetType().Name + " " + e.Message); }
+            catch (Exception e) { PortLog.Write(Tag + "打开暂停菜单失败 " + e.GetType().Name + " " + e.Message); }
+        }
+
+        void TryAttachTimeCellTap(GameScreen gc)
+        {
+            var timeRt = gc != null ? gc.TimeRect : null;
+            if (timeRt == null) { PortLog.Write(Tag + "GameScreen.TimeRect 为空, 时间格子不可点"); return; }
+            if (_timeTap != null && _timeTap.transform.parent == timeRt) return;
+
+            var go = new GameObject("PortTimeCellTap");
+            go.transform.SetParent(timeRt, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.localScale = Vector3.one;
+            rt.localRotation = Quaternion.identity;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            // 遮罩别盖住原版▶(GameSpeedButton): 右边界退到它左边, 让原版那颗照旧能点
+            try
+            {
+                var sb = gc.GameSpeedButton;
+                if (sb != null && sb.transform is RectTransform srt && srt.IsChildOf(timeRt))
+                {
+                    // 用世界坐标量▶左边缘到时间格右边界的距离, 避免踩 anchor/pivot 各异的坑
+                    var cw = new Vector3[4];
+                    var cs = new Vector3[4];
+                    timeRt.GetWorldCorners(cw);
+                    srt.GetWorldCorners(cs);
+                    float tRight = cw[2].x;
+                    float sLeft = Mathf.Min(cs[0].x, cs[3].x);
+                    float gapWorld = Mathf.Max(0f, tRight - sLeft);
+                    float sx = Mathf.Abs(timeRt.lossyScale.x) < 0.0001f ? 1f : Mathf.Abs(timeRt.lossyScale.x);
+                    float gapLocal = gapWorld / sx + 4f;      // 再留 4px 余量
+                    if (gapLocal < timeRt.rect.width) rt.offsetMax = new Vector2(-gapLocal, 0f);
+                    else PortLog.Write(Tag + "▶占满整格, 遮罩退化为整格可点(原版▶点击将被我们接管)");
+                }
+            }
+            catch { }
+
+            var img = go.AddComponent<Image>();
+            img.color = new Color(1f, 1f, 1f, 0f);   // 完全透明, 只当点击热区
+            img.raycastTarget = true;
+
+            var tap = go.AddComponent<PortTapTarget>();
+            tap.OnTap = OnTimeCellClicked;
+            _timeTap = go;
+            PortLog.Write(Tag + "时间格子遮罩已建 size=" + rt.rect.size);
         }
 
         void Gate()
@@ -277,7 +309,7 @@ namespace StacklandsPort
             }
             catch { want = false; }
             if (_speedGo != null && _speedGo.activeSelf != want) _speedGo.SetActive(want);
-            if (_setGo != null && _setGo.activeSelf != want) _setGo.SetActive(want);
+            if (_timeTap != null && _timeTap.activeSelf != want) _timeTap.SetActive(want);
         }
     }
 }
