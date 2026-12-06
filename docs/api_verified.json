@@ -561,6 +561,18 @@
       "symbol": "UIOrientation.PortraitUpsideDown",
       "doc": "UIOrientation.html",
       "status": "verified"
+    },
+    {
+      "symbol": "PlayerSettings.GetScriptingDefineSymbolsForGroup",
+      "doc": "PlayerSettings.html",
+      "status": "verified",
+      "note": "读取指定 BuildTargetGroup 的脚本宏(2022.3 仍有效; 2023 起推荐 NamedBuildTarget)"
+    },
+    {
+      "symbol": "PlayerSettings.SetScriptingDefineSymbolsForGroup",
+      "doc": "PlayerSettings.html",
+      "status": "verified",
+      "note": "写指定 BuildTargetGroup 的脚本宏"
     }
   ]
 }
