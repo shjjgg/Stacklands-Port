@@ -20,7 +20,7 @@ Shader "Custom/GridShader"
             ZTest LEqual
             ZWrite Off
             Blend One OneMinusSrcAlpha
-            ColorMask GBA
+            // 有意偏离原版 ColorMask GBA: 见 tools/verify_shader_state.py 的 WAIVERS 登记(PC 截图实测三通道同步提亮)。
 
             CGPROGRAM
             #pragma vertex vert
@@ -100,7 +100,7 @@ Shader "Custom/GridShader"
             ZTest LEqual
             ZWrite Off
             Blend One One
-            ColorMask GBA
+            // 有意偏离原版 ColorMask GBA: 见 tools/verify_shader_state.py 的 WAIVERS 登记(PC 截图实测三通道同步提亮)。
 
             CGPROGRAM
             #pragma vertex vert
