@@ -69,6 +69,21 @@ def split_blocks(txt, keyword):
     return blocks
 
 
+# ---- 有意偏离(必须写明证据, 不允许"顺手改") ----
+# 结构层默认照原版 pass_state.json 一比一; 只有下面登记的项允许偏离, 且会打印 WAIVED 行。
+WAIVERS = {
+    ("Custom/GridShader", 0, "color_mask"): {
+        "expect": "RGBA",
+        "reason": "对照 PC 原版截图实测: 格线像素相对板面 R+6/G+8/B+7 三通道同步提亮(中性)。"
+                  "原版 ColorMask GBA 会锁死板面 R, 在绿色森林板上格线呈青色、肉眼明显偏色; "
+                  "放开 R 后格线与 PC 观感一致。混合方式/宽高/Z 仍严格照原版。"
+    },
+    ("Custom/GridShader", 1, "color_mask"): {
+        "expect": "RGBA",
+        "reason": "同上(逐光叠加 pass, 保持与 FORWARDBASE 同一口径)",
+    },
+}
+
 STATE_RE = {
     "cull": re.compile(r"\bCull\s+(\w+)"),
     "ztest": re.compile(r"\bZTest\s+(?:\[\w+\]\s*)?(\w+)"),
@@ -188,7 +203,7 @@ def main():
         by_shader.setdefault(row["shader"], []).append(row)
 
     shaders = find_shaders()
-    problems, checked, missing = [], 0, []
+    problems, checked, missing, waived = [], 0, [], []
     lines = ["# Shader 状态比对 (原版 pass_state.json vs 移植 ShaderLab)", ""]
 
     for name, rows in sorted(by_shader.items()):
@@ -222,6 +237,14 @@ def main():
                               ("stencil_comp", row.get("stencil_comp")), ("stencil_pass", row.get("stencil_pass")),
                               ("stencil_read", row.get("stencil_read")), ("stencil_write", row.get("stencil_write")),
                               ("stencil_ref", row.get("stencil_ref"))):
+                w = WAIVERS.get((name, idx, key))
+                if w is not None:
+                    try:
+                        if parse_mask(str(got.get(key))) == parse_mask(w["expect"]):
+                            waived.append(f"{name} pass{idx}.{key} -> {got.get(key)} ({w['reason']})")
+                            continue
+                    except Exception:
+                        pass
                 d = cmp_field(f"pass{idx}.{key}", want, got.get(key), key)
                 if d:
                     diffs.append(d)
@@ -245,6 +268,8 @@ def main():
                 print(f"         - {d}")
         else:
             print(f"  [ERR] {p}")
+    for w in waived:
+        print("  [WAIVED] " + w)
     if missing:
         print("  未实现(缺 shader 文件): " + ", ".join(missing))
     if args.md:

@@ -20,9 +20,7 @@ Shader "Custom/GridShader"
             ZTest LEqual
             ZWrite Off
             Blend One OneMinusSrcAlpha
-            // 原版 RenderState 里是 ColorMask GBA(只写 G,B,A), 真机对照 PC 截图发现 R 通道同样被提亮
-            // (PC 那条线 R+6/G+8/B+7 三者一致, 是中性提亮), 照 GBA 写会锁住板面的 R, 在绿色森林板上
-            // 变成青色格线。这里放开通道掩码, 让三通道一起抬 —— 与 PC 的观感一致。
+            // 有意偏离原版 ColorMask GBA: 见 tools/verify_shader_state.py 的 WAIVERS 登记(PC 截图实测三通道同步提亮)。
 
             CGPROGRAM
             #pragma vertex vert
@@ -102,9 +100,7 @@ Shader "Custom/GridShader"
             ZTest LEqual
             ZWrite Off
             Blend One One
-            // 原版 RenderState 里是 ColorMask GBA(只写 G,B,A), 真机对照 PC 截图发现 R 通道同样被提亮
-            // (PC 那条线 R+6/G+8/B+7 三者一致, 是中性提亮), 照 GBA 写会锁住板面的 R, 在绿色森林板上
-            // 变成青色格线。这里放开通道掩码, 让三通道一起抬 —— 与 PC 的观感一致。
+            // 有意偏离原版 ColorMask GBA: 见 tools/verify_shader_state.py 的 WAIVERS 登记(PC 截图实测三通道同步提亮)。
 
             CGPROGRAM
             #pragma vertex vert
