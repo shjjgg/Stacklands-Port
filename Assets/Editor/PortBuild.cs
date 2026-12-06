@@ -34,7 +34,7 @@ public static class PortBuild
     // 移植包使用独立包名, 不冒充官方包; 可由 BUNDLE_IDENTIFIER 覆盖。
     private const string DefaultBundleIdentifier = "com.sokpop.stacklands.port";
     private const int DefaultMinSdkVersion = 26;
-    private const string PortVersionName = "1.74";
+    private const string PortVersionName = "1.75";
 
     // 原版场景: Assets/SokpopIntro/IntroScene.unity → Assets/Scenes/SampleScene.unity
     private static readonly string[] RequiredScenes =
@@ -65,6 +65,8 @@ public static class PortBuild
     {
         var strict = Env("STRICT", "1") == "1";
         var warningsAreErrors = Env("STRICT_WARNINGS", strict ? "1" : "0") == "1";
+        var isDebugUi = IsDebugUiEdition();
+        ApplyEditionDefines(isDebugUi);
         var isDevelopment = Env("BUILD_TYPE", "Release") == "Debug";
         var outputPath = GetOutputPath();
 
@@ -613,6 +615,38 @@ public static class PortBuild
     }
 
     /// <summary>
+    /// 版本分支: Assets/PortEdition.txt 里写 "debug" 才编调试版(三指三点开 DebugScreen),
+    /// 写 "play" 或文件不存在则编游玩版。两个版本共用同一套资源与 shader。
+    /// </summary>
+    private static bool IsDebugUiEdition()
+    {
+        try
+        {
+            var p = "Assets/PortEdition.txt";
+            if (!System.IO.File.Exists(p)) return false;
+            var s = System.IO.File.ReadAllText(p).Trim().ToLowerInvariant();
+            return s.StartsWith("debug");
+        }
+        catch { return false; }
+    }
+
+    private const string DebugUiDefine = "PORT_DEBUG_UI";
+
+    private static void ApplyEditionDefines(bool debugUi)
+    {
+        var group = BuildTargetGroup.Android;
+        var defs = new System.Collections.Generic.List<string>(
+            PlayerSettings.GetScriptingDefineSymbolsForGroup(group).Split(';'));
+        defs.RemoveAll(d => string.IsNullOrEmpty(d));
+        bool had = defs.Contains(DebugUiDefine);
+        if (debugUi && !had) defs.Add(DebugUiDefine);
+        if (!debugUi && had) defs.Remove(DebugUiDefine);
+        PlayerSettings.SetScriptingDefineSymbolsForGroup(group, string.Join(";", defs));
+        Debug.Log("[PortBuild] edition=" + (debugUi ? "debug" : "play") +
+                  " defines=" + string.Join(";", defs));
+    }
+
+    /// <summary>
     /// 版本号规则(用户指定): 原版 PC 版本号 + 修改次数, 由 tools/bump_version.py 写进 ProjectSettings。
     /// 环境变量 BUILD_VERSION 仍然优先, 便于临时覆盖。
     /// </summary>
@@ -622,7 +656,7 @@ public static class PortBuild
         // 那个数字每推一次就跳, 装到手机上完全看不出是第几版移植。
         var env = Environment.GetEnvironmentVariable("PORT_VERSION_NAME");
         if (!string.IsNullOrEmpty(env)) return env;
-        return PortVersionName;   // 形如 0.58
+        return PortVersionName + (IsDebugUiEdition() ? "-dbg" : "");   // 形如 0.58
     }
 
     /// <summary>bundleVersionCode 由版本号推导, 保证每次安装都是递增的。</summary>
