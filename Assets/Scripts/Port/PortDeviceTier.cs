@@ -59,6 +59,11 @@ namespace StacklandsPort
             if (cores > 0 && cores <= 4) { why += " ⇒ 核数≤4"; return Tier.Low; }
             if (sl > 0 && sl < 50) { why += " ⇒ 着色器级别<50(ES2级)"; return Tier.Low; }
             if (maxTex > 0 && maxTex < 4096) { why += " ⇒ 最大贴图<4096"; return Tier.Low; }
+            // v1.73: Adreno 5xx 不能一刀切 Low。骁龙660(Adreno 512)/骁龙8xx 的 530/540 有 4-wide ALU
+            //   与 Vulkan 1.0, 跑 Mid 档(AA4/灯2/HardOnly/距离20/60fps)才是"流畅"而不是被锁 30fps。
+            bool adreno5Mid = lower.Contains("512") || lower.Contains("530") || lower.Contains("540");
+            if ((lower.Contains("adreno (tm) 5") || lower.Contains("adreno 5")) && adreno5Mid)
+            { why += " ⇒ Adreno 512/530/540 归中端"; return Tier.Mid; }
             if (lower.Contains("adreno (tm) 5") || lower.Contains("adreno 5")
                 || lower.Contains("mali-t") || lower.Contains("mali-4")
                 || lower.Contains("powervr ge") || lower.Contains("powervr rogue")
