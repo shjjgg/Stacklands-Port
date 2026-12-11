@@ -1,10 +1,11 @@
-// PortPauseHold.cs — 轻点右上角「时间格」= 进暂停菜单 (v1.82: 长按 → 单击)
+// PortPauseHold.cs — 轻点右上角「时间格」= 进暂停菜单 (v1.83)
 //
 // 背景: 安卓没有 Esc。早期 v1.17 是"按住时间栏 0.7 秒"才进暂停; 用户明确要求改成
 // "点一下就直接进"(等同原版暂停菜单 PauseScreen: 继续/选项/图鉴/主菜单)。
 //
-// 区域不再用"屏幕右侧 45% + 顶部 14%"这种估算, 而是直接拿 GameScreen.TimeRect 的实测屏幕矩形,
-// 并显式挖掉原版 ▶(GameSpeedButton) 的矩形 —— 保证 ▶ 仍然是它自己的速度循环, 互不抢。
+// 区域按原版 prefab 实测几何: TopRight>TimeBackground(370x60, 即 GameSpeedButton 本体) 里,
+// TimeText 占左 0..329, ▶ SpeedIcon 占右 329..355(=整格右侧 11%)。
+// 所以命中区 = GameSpeedButton 矩形的左侧 89%, 最右 11% 留给原版 ▶ 继续做 0/1/5 速度循环。
 // 只在 GameScreen 上生效; 拖卡过程中(DraggingDraggable != null)不触发, 避免拖拽误暂停。
 #if UNITY_EDITOR || UNITY_ANDROID
 using System;
@@ -17,9 +18,14 @@ namespace StacklandsPort
     public class PortPauseHold : MonoBehaviour
     {
         const string Tag = "[PortPauseHold] ";
-        const float PadPx = 10f;
+        const float PadPx = 8f;
+        const float IconZoneFrac = 42f / 370f;   // 原版 ▶ 图标区(右侧), 不接管
 
         bool _prevDown;
+        bool _debugOnce;
+        float _lastFire = -9f;
+        float _snapSpeed = -1f;
+        float _snapUntil = -1f;
         float _lastLog = -999f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -49,6 +55,17 @@ namespace StacklandsPort
                 }
 
                 if (down && !_prevDown && HitTimeCell(pos)) Fire();
+
+                // 保险: 原版 ▶ 与文字同属一个按钮, 若它仍把这次点击当速度切换, 立刻还原
+                if (_snapUntil > 0f && Time.unscaledTime < _snapUntil)
+                {
+                    var wm2 = WorldManager.instance;
+                    if (wm2 != null && !Mathf.Approximately(wm2.SpeedUp, _snapSpeed))
+                    {
+                        PortLog.Write(Tag + "拦下误触速度切换 " + wm2.SpeedUp + " -> " + _snapSpeed);
+                        wm2.SpeedUp = _snapSpeed;
+                    }
+                }
             }
             catch (Exception e)
             {
@@ -94,19 +111,27 @@ namespace StacklandsPort
             var wm = WorldManager.instance;
             if (wm == null || wm.DraggingDraggable != null) return false;
 
-            var cell = ScreenRect(gc.TimeRect);
-            if (cell == null)
+            // 原版这一整条时间栏(文字+▶)是一个 CustomButton, 所以必须按几何切一刀:
+            // 左边(文字)归我们进暂停, 右边 11%(▶图标)留给原版速度循环。
+            var btn = gc.GameSpeedButton;
+            var r = btn != null ? ScreenRect(btn.transform as RectTransform) : null;
+            if (r == null)
             {
-                // TimeRect 未就绪时的兜底: 屏右上角, 右边界留出 ▶ 的余量
-                return screenPos.x > Screen.width * 0.55f && screenPos.x < Screen.width * 0.93f
-                       && screenPos.y > Screen.height * 0.86f;
+                var cell = ScreenRect(gc.TimeRect);
+                r = cell;
             }
-            if (!Expand(cell.Value, PadPx).Contains(screenPos)) return false;
+            if (r == null) return false;
 
-            // 挖掉原版 ▶: 那颗点一下仍走它自己的 0/1/5 循环
-            var sp = ScreenRect(gc.GameSpeedButton != null ? gc.GameSpeedButton.transform as RectTransform : null);
-            if (sp != null && Expand(sp.Value, 4f).Contains(screenPos)) return false;
+            Rect v = r.Value;
+            float cut = v.width * IconZoneFrac;
+            var textZone = Rect.MinMaxRect(v.xMin - PadPx, v.yMin - PadPx, v.xMax - cut, v.yMax + PadPx);
+            if (!textZone.Contains(screenPos)) return false;
 
+            if (!_debugOnce)
+            {
+                _debugOnce = true;
+                PortLog.Write(Tag + "时间栏 rect=" + v + " 文字区=" + textZone + " 屏=" + Screen.width + "x" + Screen.height);
+            }
             return true;
         }
 
@@ -116,8 +141,12 @@ namespace StacklandsPort
             {
                 var wm = WorldManager.instance;
                 if (wm == null) return;
+                if (Time.unscaledTime - _lastFire < 0.4f) return;   // 同一次触摸只算一下
+                _lastFire = Time.unscaledTime;
+                _snapSpeed = wm.SpeedUp;
+                _snapUntil = Time.unscaledTime + 1.0f;
                 wm.TogglePause();     // 原版: Paused → SetScreen<PauseScreen>(); 再点则回 Playing
-                PortLog.Write(Tag + "轻点时间格 → TogglePause(), GameState=" + wm.CurrentGameState);
+                PortLog.Write(Tag + "轻点时间格 → TogglePause(), GameState=" + wm.CurrentGameState + " 原速度=" + _snapSpeed);
             }
             catch (Exception e)
             {
