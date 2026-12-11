@@ -7,6 +7,9 @@ name: unity-android-il2cpp
 on:
   push:
     branches: [ main, develop ]
+    paths-ignore:            # 纯文档/台账改动不占用 Unity 席位
+      - 'docs/**'
+      - '**.md'
   pull_request:
   workflow_dispatch:
     inputs:

@@ -1,0 +1,70 @@
+# 变更记录（Stacklands 安卓 IL2CPP 移植）
+
+> 版本号 = `Assets/Editor/PortBuild.cs` 的 `PortVersionName`；调试版自动追加 `-dbg`。
+> `develop` 出调试版（默认自动打开原版 DebugScreen），`main` 出游玩版，两者共用同一包名 `com.sokpop.stacklands.port`，互相覆盖安装。
+
+## 1.83 — 时间栏点击拆分
+
+- 定位到根因：原版顶部时间栏 `TopRight/TimeBackground`（370×60）**整块就是一个 CustomButton**（`GameScreen.GameSpeedButton`），文字与 ▶ 同属一个热区，所以点文字也会被当成速度切换。
+- 命中区改为按 prefab 实测几何切分：左侧 89%（TimeText 区）→ 轻点即 `WorldManager.TogglePause()` 进暂停菜单；最右 11%（SpeedIcon 区）→ 完全留给原版 ▶ 做 0/1/5 循环。
+- 加"误触保险"：若原版按钮仍把这次点击当速度切换，1 秒内把 `SpeedUp` 还原为按帧快照值。
+- 拖卡中（`DraggingDraggable != null`）不接管，避免拖拽掠过顶栏被误暂停。
+
+## 1.82 — 长按改单击
+
+- 删除 v1.17 起"按住 0.7 秒"的判定，改为按下即触发；移除 v1.81 的遮罩式热区实现。
+- 齿轮设置键、`PortGearIcon` 引用、`PortTapTarget` 全部删除，原版 UI 不再被替换。
+
+## 1.81 — 恢复原版界面的修正
+
+- 撤销 v1.80 用齿轮顶替原版右上角 ▶ 的做法，▶ 回到原位并恢复速度循环。
+- 只保留两颗移植增量：对齐键（`PortAlignButton`）+ 其下方的速度快捷键（`PortRightStack`，图标用 `SpriteManager.Speed0/Speed1/Speed10`）。
+
+## 1.80 — 右侧双键（后被 1.81 修正）
+
+- 对齐键下方新增速度快捷键（0→1→5→0 与原版 `GameScreen.Update` 等价）。
+- 曾把右上角改为设置键直开 `OptionsScreen`（1.81 撤销：与用户预期不符）。
+
+## 1.78 — 格线偏色
+
+- `Custom/GridShader` 放开 `ColorMask GBA` → RGBA。原版 RenderState 只写 G/B/A，在绿色森林板上必然呈青色（实测我方 ΔB+22，原版三通道同步 +7~+8）。
+- `tools/verify_shader_state.py` 新增 `WAIVERS` 登记机制，附带对照证据；`--strict` 仍 PASS（`mismatch=0`）。
+
+## 1.77 — 网格光照合成
+
+- `GridShader` 尾段由"直出纯白 albedo × 顶点色"改为 `_Color*0.96` 预乘 + `UNITY_BRDF_PBS`（SH 环境 + 主光 NdotL + GGX），alpha = `_215*0.96+0.04`。
+- 依据：原版 PS 输入只有 TEXCOORD(法线)/TEXCOORD1(世界坐标)，**没有 COLOR**，端口旧实现误乘了顶点色。
+
+## 1.76 / 1.75 — 调试版与游玩版分流
+
+- `Assets/PortEdition.txt` 决定 edition，`PortBuild.ApplyEditionDefines()` 加/去 `PORT_DEBUG_UI`。
+- 调试版：三指三下切换原版 `DebugScreen`；1.76 起进游戏默认自动打开（`PortDebugHotkey.TrySetOpen(true)`）。
+- 游玩版：不带 `PORT_DEBUG_UI`，其余资源与 shader 完全一致。
+
+## 1.74 / 1.73 / 1.72 — 资源与性能
+
+- 从 PC `resources.assets` 原样补回 3 张未被引用的纹理（Brushed Metal 3 / Fruit Jelly (B&W) / Wipe Pattern - Circle）。
+- 设备分档修正：Adreno 512/530/540（骁龙 660 等）归中端，不再被误锁 30fps。
+- Android 贴图压缩分级：≤256 RGBA32 / ≤1024 ASTC6x6 / >1024 ASTC8x8，DLC 同策略。
+
+## 1.66 — 同名卡不渲染（根因修复）
+
+- 卡面 shader 声明 `INSTANCING_ON` 却无 per-instance 矩阵 + material 开实例化 → 同名卡被合并；`CardUvHook` 共用未 `Clear()` 的静态 `MaterialPropertyBlock`；`GameCard.SetColors()` 每帧写共享材质 `_IconUV`。
+- 修法：`DisableBatching` + 去 `INSTANCING_ON` + `enableInstancing=false` + 每实例独立属性块。
+
+## 1.55–1.65 — 叠卡/卡面取证期
+
+- 逐层取证工具链（`PortStackProbe`/`PortFrameDump`/`PortCardTexProbe`/`PortBoosterProbe`）：逐卡 renderer/材质/属性块/包围盒/深度写入者/A-B 关渲染器对照。
+- 修出：站立卡细线幽灵、卡包封面 shading 三处、叠卡顶带被地板吃掉（`renderQueue` 1899）等。
+
+## 1.14–1.54 — 端口自建 UI 与触摸链路
+
+- 对齐键：v1.16 删除 → v1.17 恢复 → v1.44 改为原版 `CustomButton` 原生件 → v1.51/v1.52 定尺寸 110×110、v1.50 固定 HUD 右缘中部。
+- 触摸链路：v1.31 停用虚拟鼠标（消除单指双输入）、v1.22/v1.42 滑动路由与悬停桥（主意/图鉴说明可点开）。
+- 早期曾自建设置/暂停键（v1.17 删除），暂停改由顶部时间栏承载（v1.83 定为单击）。
+
+## v0.x–1.13 — 工程重建与保真链
+
+- 反编译 565 个 C# 脚本入仓（Roslyn 0 error）、AssetRipper 2.0 导出真实工程（2 场景 / 394 prefab / ProjectSettings）。
+- Shader 保真链：DXBC 反汇编 504 段 / 42,036 条指令 0 未知 opcode，30 份重建规格书、关键字矩阵、变体对账 30/30、58 pass → 14 组渲染状态。
+- 静态门与产物门：`lint_unity_api_usage.py`、`verify_shaderlab_fidelity.py`、`verify_stage_semantics.py`、`verify_apk.py`、`strict_log_audit.py`、`selftest_strict.py`，全部纳入 CI。

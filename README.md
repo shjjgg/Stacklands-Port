@@ -1,7 +1,7 @@
 # Stacklands 安卓 IL2CPP 移植工程 · 交付索引
 
 > 目标：基于 PC Mono 原版导出物，**一比一复刻原版行为**重建 Unity 工程并出 Android IL2CPP 包；禁止简化 / Demo 化 / 占位 shader。
-> 本目录为规划与前置扫描阶段产物；可执行代码、shader 源码随迭代逐步落地。
+> 工程已完成落地并可出包（当前 v1.83）；文档保留规划期的扫描台账 + 落地后的迭代记录（见 [CHANGELOG.md](CHANGELOG.md)）。
 
 ## 锁定基线（来自源包实测）
 
@@ -22,6 +22,39 @@
 - 扫描告警：MonoBehaviour 2407（UnityPy 仅可读 35，2372 因 TypeTree 缺失待 AssetRipper 复核）；空脚本引用 0；引用但 Managed 未提供 `UnityEngine.TestRunner`(110, 测试程序集)、`ShapesEditor`(1, 编辑器程序集)，均非运行时阻断项。
 - 自研/改编 shader **30 个**（其中 `Custom/` 20，另有 Sprites/Transition/Unlit/开篇后处理 10；见 docs/03）；12 个 ComputeShader 全部属于 PostProcessing 栈。
 
+
+## 当前交付状态（v1.83）
+
+| 项 | 实测值 |
+|---|---|
+| 版本 | `1.83`（`Assets/Editor/PortBuild.cs` → `PortVersionName`） |
+| 分支 ↔ edition | `develop` = `debug`（产物 `1.83-dbg`，默认自动打开原版 DebugScreen）；`main` = `play` |
+| 包名 | `com.sokpop.stacklands.port`（两 edition 同包名，互相覆盖安装） |
+| 产物 | `Stacklands-Port-v1.83.apk`（游玩版）/ `Stacklands-Port-v1.83-dbg.apk`（调试版），均通过 `verify_apk.py --expect-bundle` |
+| ABI / 后端 | `arm64-v8a` IL2CPP，Vulkan 优先 |
+| 逻辑程序集 | `GameScripts.dll` 原样零改动（353 MonoScript），移植增量全在 `Assets/Scripts/Port/` |
+
+已交付能力：启动/存档/牌桌/卡包/主意/任务/DLC（Cities、Spirits）/本地化/音频；20 个自研 shader 保真链；触屏链路（滚动、悬停、拖卡、对齐吸附）；双 edition 调试面板。
+
+移植增量（原版没有的）只有四件，全部登记在 [docs/19_移植增量与交互定制.md](docs/19_移植增量与交互定制.md)：对齐键、速度快捷键、顶部时间栏轻点进暂停、调试面板入口（仅 `-dbg`）。
+
+## 构建 / 校验 / 交付
+
+```bash
+# 本地/CI 出包（严格模式：五道门 + 产物审计 + 日志审计）
+Unity -batchmode -quit -projectPath . -executeMethod PortBuild.StrictBuild
+
+# 提交前静态门
+python3 tools/verify_shader_state.py --strict
+python3 tools/lint_unity_api_usage.py
+python3 tools/preflight_project.py
+
+# 产物审计（拆包校验 IL2CPP 单 ABI / 元数据 / Mono 残留 / 包名 / 签名）
+python3 tools/verify_apk.py builds/android/Stacklands-Port.apk --expect-bundle com.sokpop.stacklands.port
+```
+
+出包流程：`develop` 推送 → 调试版构建 → 合入 `main` 后推送 → 游玩版构建。CI 只有单 Unity 席位，两条构建**必须串行**；备用工作流 `unity-android-buildalon.yml` 每次 main 推送需手动 force-cancel。
+
 ## 文档导航
 
 | 文档 | 内容 |
@@ -41,6 +74,8 @@
 | [docs/13_仓库结构与版本管理.md](docs/13_仓库结构与版本管理.md) | 仓库布局/入库排除清单/分支策略/版本对齐 |
 | [docs/14_交付清单与环境限制.md](docs/14_交付清单与环境限制.md) | 归档内容、锁定基线、环境限制与待补全占位项 |
 | [docs/15_反编译落地后待办清单.md](docs/15_反编译落地后待办清单.md) | 反编译/编辑器/真机落地后的待办事项、前置条件与验收标准 |
+| [docs/19_移植增量与交互定制.md](docs/19_移植增量与交互定制.md) | **仅移植版有的**交互与偏离白名单：对齐键/速度快捷键/时间栏点击、校验门、回退方式 |
+| [CHANGELOG.md](CHANGELOG.md) | 逐版本变更记录（v0.x → v1.83） |
 | [.github/workflows/unity-android-il2cpp.yml](.github/workflows/unity-android-il2cpp.yml) | GameCI 工作流模板（待按仓库实际参数填值） |
 | [.gitignore](.gitignore) | Unity + 移植工程忽略清单 |
 | [tools/scan_static.py](tools/scan_static.py) | 前置静态扫描脚本（只读，输出 md+json） |
