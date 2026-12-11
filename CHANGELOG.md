@@ -3,6 +3,12 @@
 > 版本号 = `Assets/Editor/PortBuild.cs` 的 `PortVersionName`；调试版自动追加 `-dbg`。
 > `develop` 出调试版（默认自动打开原版 DebugScreen），`main` 出游玩版，两者共用同一包名 `com.sokpop.stacklands.port`，互相覆盖安装。
 
+## 1.84 — 清理一次性取证脚本
+
+- 删除 14 个排查期专用脚本（`PortStackProbe` 1466 行、`PortShaderBench`、`PortRenderAudit`、`PortFrameDump`、`PortBoosterProbe`、`PortPackLineProbe`、`PortTouchDiag`、`PortUiDump`、`PortNullAudit`、`PortCardTexProbe`、`PortProbeEarly/Late`、`PortGearFix`、`PortQuickMenu`），`Assets/Scripts/Port/` 从 43 个文件降到 29 个。
+- 连带清理：`PortDiag` 移除运行时 shader 靶场入口（改指离线 `tools/localgl/verify_all.py`）；`PortScreenFit` 去掉对已删 `PortQuickMenuCanvas` 的排除判断。
+- 行为零改动：被删脚本只做日志取证/一次性探针，不参与渲染与交互逻辑；原版 UI 与移植件均不受影响。
+
 ## 1.83 — 时间栏点击拆分
 
 - 定位到根因：原版顶部时间栏 `TopRight/TimeBackground`（370×60）**整块就是一个 CustomButton**（`GameScreen.GameSpeedButton`），文字与 ▶ 同属一个热区，所以点文字也会被当成速度切换。

@@ -75,7 +75,6 @@ namespace StacklandsPort
                     var c = sc.GetComponent<Canvas>();
                     if (c == null || (c.renderMode != RenderMode.ScreenSpaceOverlay &&
                                       c.renderMode != RenderMode.ScreenSpaceCamera)) continue;
-                    if (sc.gameObject.name == "PortQuickMenuCanvas") continue;
                     if (sc.screenMatchMode == CanvasScaler.ScreenMatchMode.MatchWidthOrHeight &&
                         Mathf.Abs(sc.matchWidthOrHeight - 1f) < 0.01f) { scalers++; continue; }
                     sc.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;

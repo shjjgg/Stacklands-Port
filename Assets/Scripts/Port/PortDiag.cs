@@ -51,12 +51,6 @@ namespace StacklandsPort
                 LogShapes();
                 LogColorPipeline();
                 DumpScreenUiSprites();
-                try
-                {
-                    var bf = System.IO.Path.Combine(Application.persistentDataPath, "bench_on");
-                    if (System.IO.File.Exists(bf)) PortShaderBench.Run();
-                }
-                catch { }
                 PortLog.Write("[PortDiag] gfx=" + SystemInfo.graphicsDeviceType +
                               " colorSpace=" + QualitySettings.activeColorSpace +
                               " screen=" + Screen.width + "x" + Screen.height +
@@ -343,10 +337,10 @@ namespace StacklandsPort
                 }
                 if (GUI.Button(new Rect(6 + (bw + 10) * 2 + bw * 0.7f + 14 + bw + 10, h + 14, bw * 0.6f, bh), "隐藏", btn))
                     Hide();
-                if (GUI.Button(new Rect(6, h + 14 + bh + 8, bw * 2f, bh), "靶场(shader 逐一出图)", btn))
+                if (GUI.Button(new Rect(6, h + 14 + bh + 8, bw * 2f, bh), "靶场(离线)", btn))
                 {
-                    PortShaderBench.Run();
-                    _hideAt = Time.unscaledTime + 120f;
+                    PortLog.Marker("shader 靶场已改为离线 tools/localgl/verify_all.py, 运行时不再出图");
+                    _hideAt = Time.unscaledTime + 6f;
                 }
                 // 原版自带的 DebugScreen(7 个页签: General/Card/Shortcut/Effect/Saves/Preset/Cutscenes)
                 // 发行包里只能 F1+K+O 打开, 手机没有键盘, 这里挂一个按钮走同一个开关。
