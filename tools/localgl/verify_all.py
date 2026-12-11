@@ -17,11 +17,11 @@ CASES = [
   dict(name='CardShaderTest(frame)',
        ref='shader_extract/glsl_exact/Custom__CardShaderTest__16_PS.glsl',
        ref_ov='vec4(_435,_435,_435,1.0)', ref_set=[],
-       por='/tmp/frame_port.glsl', por_set=['_Color=1,1,1,1','_Color2=1,1,1,1','_IconColor=0,0,0,0','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
+       por='tools/localgl/mirror/card_frame.frag', por_set=['_Color=1,1,1,1','_Color2=1,1,1,1','_IconColor=0,0,0,0','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
   dict(name='CardShaderTest(albedo)',
        ref='shader_extract/glsl_exact/Custom__CardShaderTest__16_PS.glsl',
        ref_ov='vec4(_486,_487,_488,1.0)', ref_set=['cb0._m6=1,1,1','cb0._m8=1,1,1','cb0._m10=0,0,0','cb0._m13=0,0,0'],
-       por='/tmp/fs_cardtest_mirror.glsl', por_set=['_Color=1,1,1,1','_Color2=1,1,1,1','_IconColor=0,0,0,0','_BorderColor=0,0,0,0','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
+       por='tools/localgl/mirror/card_albedo.frag', por_set=['_Color=1,1,1,1','_Color2=1,1,1,1','_IconColor=0,0,0,0','_BorderColor=0,0,0,0','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
   dict(name='FloorShader',
        plane=9.0,
        ref='shader_extract/glsl_exact/Custom__FloorShader__08_PS.glsl',
@@ -45,7 +45,7 @@ CASES = [
        ref='shader_extract/glsl_exact/Custom__BoosterShader__08_PS.glsl',
        ref_ov='vec4(_321,_322,_323,1.0)',
        ref_set=['cb0._m6=1,1,1','cb0._m8=0.5,0.5,0.5','cb0._m11=0,0,0','cb1._m4=0,0,-6'],
-       tex='/tmp/white.png',
+       tex='tools/localgl/assets/white.png',
        por='tools/localgl/mirror/BoosterShader.frag',
        por_set=['_Color=1,1,1,1','_Color2=0.5,0.5,0.5,1','_IconColor=0,0,0,0','_IconUV=1,1,0,0',
                 '_HasIcon=1','_Foil=0','_WorldSpaceCameraPos=0,0,-6']),
@@ -55,7 +55,7 @@ CASES = [
        ref_ov='vec4(_260,_261,_262,1.0)',
        ref_set=['cb0._m14=0,0,0,0','cb0._m15=4.3,0,3.2,-0.43','cb0._m6=0.4,0.6,0.4',
                 'cb0._m8=0.7,0.9,0.7','cb0._m10=0,0,0','cb0._m17=0.06,0,0,0','cb2._m3=0,0,0'],
-       tex='/tmp/white.png',
+       tex='tools/localgl/assets/white.png',
        por='tools/localgl/mirror/FloorShaderForest.frag',
        por_set=['_WorldSizeIncrease=0','_Color=0.4,0.6,0.4,1','_Color2=0.7,0.9,0.7,1',
                 '_EdgeColor=0,0,0,1','_EdgeThickness=0.06','_Rect=4.3,0,3.2,-0.43']),
@@ -66,7 +66,7 @@ CASES = [
        ref_set=['cb0._m14=0,0,0,0','cb0._m15=4.3,0,3.2,-0.43','cb0._m20=0.2,0.5,0.7',
                 'cb0._m7=0.6,0.8,0.6','cb0._m11=0,0,0','cb0._m9=0.9,0.3,0.3',
                 'cb0._m17=0.06,0,0,0','cb3._m3=0,0,0','cb1.m=0,0,0,0'],
-       tex='/tmp/white.png',
+       tex='tools/localgl/assets/white.png',
        por='tools/localgl/mirror/FloorShaderIsland.frag',
        por_set=['_Rect=4.3,0,3.2,-0.43','_IslandDownsize=0','_WaterColor=0.2,0.5,0.7,1',
                 '_FaceColor=0.6,0.8,0.6,1','_EdgeColor=0,0,0,1','_OutlineColor=0.9,0.3,0.3,1',
@@ -113,20 +113,20 @@ CASES = [
        por_set=['_Color=0.9,0.2,0.2,1','_OutlineColor=0.1,0.2,0.9,1','_Size=1.4,2.2,0,0',
                 '_OutlineThickness=0.08','_Time=0,0,0,0']),
   dict(name='SpiritImageEffect',
-       tex='/tmp/grad.png',
+       tex='tools/localgl/assets/grad.png',
        ref='shader_extract/glsl_exact/Custom__SpiritImageEffect__01_PS.glsl',
        ref_ov='vec4(_62.x,_62.y,_62.z,1.0)',
        ref_set=['cb1.m=0,0,0,0','cb0._m2=40,0,0,0'],
        por='tools/localgl/mirror/SpiritImageEffect.frag',
        por_set=['_Weight=40','_Time=0,0,0,0']),
   dict(name='SpiritTransition',
-       tex='/tmp/grad.png',
+       tex='tools/localgl/assets/grad.png',
        ref='shader_extract/glsl_exact/Custom__SpiritTransitionEffect__01_PS.glsl',
        ref_set=['cb0._m2=40,0,0,0'],
        por='tools/localgl/mirror/SpiritTransitionEffect.frag',
        por_set=['_Weight=40']),
   dict(name='SuperSampled',
-       tex='/tmp/stripe.png',
+       tex='tools/localgl/assets/stripe.png',
        ref='shader_extract/glsl_exact/Custom__SuperSampled_Texture__02_PS.glsl',
        ref_ov='vec4(_58,_59,_60,1.0)',
        ref_set=['cb0._m2=0,0,0,0','cb0._m3=0.8,0.6,0.4,1'],
@@ -179,6 +179,11 @@ def run(cmd):
 rows = []
 for c in CASES:
     a = '/tmp/va_ref.png'; b = '/tmp/va_por.png'
+    # 镜像缺失(历史上手工生成在 /tmp, 非持久)时跳过而不是整表崩掉
+    _missing = [x for x in (c['ref'], c['por']) if not os.path.exists(os.path.join(ROOT, x))]
+    if _missing:
+        print('SKIP %-32s 缺文件: %s' % (c['name'], ', '.join(_missing)))
+        continue
     tex = f" --tex {c['tex']}" if c.get('tex') else ''
     pl = f" --plane {c['plane']}" if c.get('plane') else ''
     wp = f" --wpname {c['wp']}" if c.get('wp') else ''
