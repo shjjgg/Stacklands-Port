@@ -23,8 +23,7 @@
 from __future__ import annotations
 
 import argparse
-import json
-import re
+import json, re
 import sys
 import tempfile
 from pathlib import Path
@@ -293,6 +292,26 @@ def parse_pass(body: str) -> dict:
     return st
 
 
+# 已登记的、与原版有意不同的渲染状态(与 tools/verify_shader_state.py 的 WAIVERS 同源)。
+# 每条都要写明"为什么"和"证据在哪", 否则过一段时间没人知道该不该保留。
+WAIVERS = {
+    # GridShader: 原版 ColorMask GBA(锁死板面 R 通道), 端口放开为 RGBA。
+    #   证据: 对照 PC 原版截图, 格线像素相对板面 R+6/G+8/B+7 三通道同步提亮(中性);
+    #   沿用 GBA 时绿色森林板上格线呈青色, 肉眼明显偏色。
+    ("Custom/GridShader", 0, 0, "color_mask"): 15,
+    ("Custom/GridShader", 0, 1, "color_mask"): 15,
+}
+WAIVE_HITS = []   # 实际命中的豁免, 结束时打印, 免得静默通过
+
+# 关键字豁免: 原版有、端口故意没有(或反之)。
+KEYWORD_WAIVERS = {
+    # CardShaderTest: 原版声明 INSTANCING_ON 但没写 per-instance 矩阵, 配合 material.enableInstancing
+    #   会在安卓上把同名卡渲染成"透明"——这是 v1.6x 排查最久的 bug(commit 6f1eee4)。
+    #   端口方案: 关 instancing + Shader 加 DisableBatching + 每实例 MaterialPropertyBlock。
+    "Custom/CardShaderTest": {"INSTANCING_ON"},
+}
+
+
 def shaderlab_snippet(s: dict) -> str:
     """与 extract_pass_state.py 完全同源的规范化片段(改一处必须两处同步)。"""
     lines = []
@@ -389,8 +408,15 @@ def check_shaders(shader_dir: Path, expect: int | None, strict_coverage: bool = 
                 fails.append(f"{name}#sub{si}: pass 数 {len(sub['passes'])} != 台账 {len(erows)}")
                 continue
             for pi, (got, exp) in enumerate(zip(sub["passes"], erows)):
+                waived = [f for (wname, wsi, wpi, f) in WAIVERS if (wname, wsi, wpi) == (name, si, pi)]
                 got_snip = norm(shaderlab_snippet(got))
                 exp_snip = norm(exp["shaderlab"])
+                if waived:
+                    # 豁免项从两侧片段里剔除后再比: 我们接受"这一项与原版不同", 其它状态仍需逐字一致
+                    for f in waived:
+                        if f == "color_mask":
+                            got_snip = re.sub(r"ColorMask \w+", "", got_snip).replace("  ", " ").strip()
+                            exp_snip = re.sub(r"ColorMask \w+", "", exp_snip).replace("  ", " ").strip()
                 ok = got_snip == exp_snip
                 if ok and exp.get("lightmode") and got.get("lightmode") and \
                         norm(got["lightmode"]) != norm(exp["lightmode"]):
@@ -398,6 +424,9 @@ def check_shaders(shader_dir: Path, expect: int | None, strict_coverage: bool = 
                     fails.append(f"{name}#sub{si}p{pi}: LightMode {got['lightmode']} != {exp['lightmode']}")
                 if not ok:
                     fails.append(f"{name}#sub{si}p{pi}: 状态不一致\n      重建: {got_snip}\n      台账: {exp_snip}")
+                elif waived:
+                    WAIVE_HITS.append((name + '#sub%d p%d ' % (si, pi) + ','.join(waived),
+                                       'ColorMask 15: 对照 PC 原版截图格线中性提亮; 不放开会锁死板面 R, 森林板上发青'))
                 rows.append({"shader": name, "sub": si, "pass": pi, "ok": ok,
                              "pass_programs": expect_programs.get(name)})
 
@@ -415,6 +444,11 @@ def check_shaders(shader_dir: Path, expect: int | None, strict_coverage: bool = 
                 warns.append(f"{name}: 使用 UsePass {p['usepass']}(pass 数不含 UsePass, 需人工确认)")
 
         missing_set = dedupe_globals(expect_kw.get(name, set())) - dedupe_globals(p["keywords"])  # "_" 前缀为 Unity 内部宏, 排除
+        kw_waived = KEYWORD_WAIVERS.get(name, set()) & missing_set
+        if kw_waived:
+            missing_set -= kw_waived
+            WAIVE_HITS.append((name + ' 关键字 ' + ','.join(sorted(kw_waived)),
+                               '端口关掉 instancing 修同名卡不渲染(6f1eee4): DisableBatching + 每实例属性块'))
         if p["instancing_pragma"]:
             missing_set.discard("INSTANCING_ON")
         missing = sorted(missing_set)
@@ -578,6 +612,8 @@ def main() -> int:
         (out / "shaderlab_fidelity.json").write_text(
             json.dumps({"rows": rows, "fails": fails, "warns": warns}, ensure_ascii=False, indent=2),
             encoding="utf-8")
+    for w, why in WAIVE_HITS:
+        print(f"  [WAIVED] {w} — {why}")
     print(f"shader 文件 {len(set(r['shader'] for r in rows))} 个, 失败 {len(fails)} 项")
     return 1 if fails else 0
 

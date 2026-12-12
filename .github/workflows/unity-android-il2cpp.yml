@@ -253,8 +253,8 @@ jobs:
         run: python3 tools/verify_shaderlab_fidelity.py --selftest
 
       - name: ShaderLab fidelity (rebuilt shaders)
-        if: hashFiles('Assets/Shaders/*.shader') != ''
-        run: python3 tools/verify_shaderlab_fidelity.py --shaders Assets/Shaders --expect-shaders 20
+        if: hashFiles('Assets/Shaders/**/*.shader') != ''
+        run: python3 tools/verify_shaderlab_fidelity.py --shaders Assets/Shaders --expect-shaders 30
 
       # 阶段语义自证: 用 OSGN 输出语义(VS 必写 SV_Position / PS 必写 SV_Target)独立证伪阶段判定,
       # 避免"文件名由 SHDR token 解码而来"的自证循环
