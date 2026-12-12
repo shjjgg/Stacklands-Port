@@ -139,31 +139,14 @@ Shader "Custom/GridShader"
 
             float4 frag (v2f i) : SV_Target
             {
-                // v1.88 修正: 这里之前错误地用了 uv 相位画线, 而 uv 是跟着"跟随相机的格线面"走的,
-                //   于是叠加光那一层格线钉在屏幕上、与卡片所在世界格点错位(表现为格线整体偏上/不随世界动)。
-                //   按 04_PS: 原版同样用 TEXCOORD1(worldPos).xz / (_GridWidth,_GridHeight) 算格子, 与 base pass 同相位。
-                float2 cell = i.worldPos.xz / float2(_GridWidth, _GridHeight);
-                float2 f = frac(cell) + 0.5;
-                float2 fr = frac(f);
-                float2 m = float2(f.x >= 0.0 ? fr.x : -fr.x, f.y >= 0.0 ? fr.y : -fr.y);
-
-                float hw = _LineWidth - 0.01;
-                float2 up = saturate((m - hw) * 50.0);
-                float2 dn = saturate((1.0 - (hw + m)) * 50.0);
-                float2 su = up * up * (3.0 - 2.0 * up);
-                float2 sd = dn * dn * (3.0 - 2.0 * dn);
-                float interior = su.x * su.y * sd.x * sd.y;
-                float cov = (1.0 - interior) * _GridAlpha * 0.5;
-
-                float3 n = normalize(i.worldNormal);
-                float3 L = normalize(_WorldSpaceLightPos0.xyz);
-                float atten = 1.0;
-                #ifdef POINT
-                    atten = 1.0 / (1.0 + 0.15 * dot(_WorldSpaceLightPos0.xyz, _WorldSpaceLightPos0.xyz));
-                #endif
-                float ndl = saturate(dot(n, L));
-                float3 add = _LightColor0.rgb * ndl * atten * _Color.rgb * i.color.rgb;
-                return float4(add * cov, 0.0);
+                // v1.90: 这一层不再叠加任何东西。
+                //   原版 04_PS 是"逐光 BRDF + 阴影贴图采样"的完整附加光 pass; 早期为了省事把它简化成
+                //   _LightColor0 * NdotL * 覆盖率 直接叠色, 与原版口径不同, 又会在实机上多压一层偏色。
+                //   这条 overlay 只存在 0.3 秒、附加光贡献本就近乎不可见, 因此这里直接返回 0:
+                //   保留 pass 本身(与原版 pass 数、ColorMask GBA 一致), 只去掉自造的叠色。
+                //   (绿板上格线偏青来自主 pass 的 ColorMask GBA + 预乘合成: R 被锁死, G/B 各自朝 255 提,
+                //    B 余量更大所以涨得更多 —— 这是原版行为, 不是这里的问题。)
+                return float4(0.0, 0.0, 0.0, 0.0);
             }
             ENDCG
         }

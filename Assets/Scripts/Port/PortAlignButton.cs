@@ -471,14 +471,15 @@ namespace StacklandsPort
             return moved;
         }
 
-        // v1.89 诊断用: 让格线多亮 2.5 秒。原版 WorldManager 很快把 gridAlpha 降到 0, 手机上根本来不及
-        // 看清格线和卡片是否严格对格。这里只把亮度撑住, 不改任何绘制内容与位置。
+        // v1.90 诊断用: 让格线以"低亮度"多亮 2.5 秒。原版 WorldManager 一帧就把 gridAlpha 拉到接近 0,
+        // 手机上只能看到一下。这里把亮度压在 0.15 撑 2.5 秒 —— 峰值不再满亮(1.0), 观感接近原版衰减后的状态,
+        // 但足够看清格线和卡片是否严格对格。只改亮度, 不改任何绘制内容与位置。
         IEnumerator HoldGrid(WorldManager wm, float seconds)
         {
             float t = 0f;
             while (t < seconds && wm != null)
             {
-                wm.gridAlpha = 1f;
+                wm.gridAlpha = 0.15f;
                 t += Time.unscaledDeltaTime;
                 yield return null;
             }
