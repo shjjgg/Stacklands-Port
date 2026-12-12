@@ -3,6 +3,12 @@
 > 版本号 = `Assets/Editor/PortBuild.cs` 的 `PortVersionName`；调试版自动追加 `-dbg`。
 > `develop` 出调试版（默认自动打开原版 DebugScreen），`main` 出游玩版，两者共用同一包名 `com.sokpop.stacklands.port`，互相覆盖安装。
 
+## 1.86 — 对齐键保持原版行为（评审结论）
+
+- 曾尝试把对齐改成"按卡名分组 + 填满矩形网格"的自主排版（commit `5d298cc`，v1.86 初版）。用户评审后否掉：**对齐键沿用原版** `WorldManager.SnapCardsToGrid()`，移植版不自建排版算法；已回退（`b6cc12a`），版本号保留 1.86 以便区分。
+- 原版口径记录（避免再改）：该函数只做 `x=round(x/0.75)*0.75`、`z=round(z/0.85)*0.85` 的就近取整，不排序、不居中；间距不足半格的相邻卡会落进同一格。全游戏只有 `InputController.SnapCardsTriggered()` → 这一条链路，没有"整理/分类"功能。
+- 待办：用户反馈"点对齐后闪出来的格线位置怪怪的"。问题指向**格线显示**（`GridShader` 世界坐标相位 / `GridQuad` 跟随相机 / 与卡片 y=0.2 的视差），不在对齐算法，下一版单独排查。
+
 ## 1.85 — 两处 shader 偏差修正 + 对照表补全
 
 - `EnergyCableShader`：`colC` 的混合权重误用了 `r2 = 2*outline + line` 的半径，原版 `_328` 用的是 **r1 = outline + line** 半径上的波线带（`_270/_273` 都由 `_268` 推出）。导致波线在 r1..r2 之间本该描边的一圈被涂成 `_Color`（红），真机上是电线上的一条红内边。修正后该用例 2.09 → 0.03（仅 16 px AA）。
