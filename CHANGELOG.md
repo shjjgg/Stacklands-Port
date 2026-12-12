@@ -7,7 +7,7 @@
 
 - 曾尝试把对齐改成"按卡名分组 + 填满矩形网格"的自主排版（commit `5d298cc`，v1.86 初版）。用户评审后否掉：**对齐键沿用原版** `WorldManager.SnapCardsToGrid()`，移植版不自建排版算法；已回退（`b6cc12a`），版本号保留 1.86 以便区分。
 - 原版口径记录（避免再改）：该函数只做 `x=round(x/0.75)*0.75`、`z=round(z/0.85)*0.85` 的就近取整，不排序、不居中；间距不足半格的相邻卡会落进同一格。全游戏只有 `InputController.SnapCardsTriggered()` → 这一条链路，没有"整理/分类"功能。
-- 待办：用户反馈"点对齐后闪出来的格线位置怪怪的"。问题指向**格线显示**（`GridShader` 世界坐标相位 / `GridQuad` 跟随相机 / 与卡片 y=0.2 的视差），不在对齐算法，下一版单独排查。
+- 格线观感：撤销 `GridShader` 的 `ColorMask` 偏离，两 pass 恢复原版 `ColorMask GBA`（原版 `pass_state` color_mask=14）。依据：PC 参考帧线像素 ΔR≈+1~+4 / ΔG≈+6~+9 / ΔB≈+3~+7，说明 R 通道本就不写；端口写 R 后格线偏白偏暖（实测 ΔR+20 / ΔG+7 / ΔB+19）。`tools/verify_shader_state.py` 与 `verify_shaderlab_fidelity.py` 的 GridShader 豁免同时删除，门禁恢复全绿。格线相位（`frac(±0.5)` 出线、卡吸附在格心）与格距 0.75/0.85 经复核是原版口径，未改动。
 
 ## 1.85 — 两处 shader 偏差修正 + 对照表补全
 

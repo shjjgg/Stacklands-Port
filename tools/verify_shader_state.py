@@ -72,16 +72,7 @@ def split_blocks(txt, keyword):
 # ---- 有意偏离(必须写明证据, 不允许"顺手改") ----
 # 结构层默认照原版 pass_state.json 一比一; 只有下面登记的项允许偏离, 且会打印 WAIVED 行。
 WAIVERS = {
-    ("Custom/GridShader", 0, "color_mask"): {
-        "expect": "RGBA",
-        "reason": "对照 PC 原版截图实测: 格线像素相对板面 R+6/G+8/B+7 三通道同步提亮(中性)。"
-                  "原版 ColorMask GBA 会锁死板面 R, 在绿色森林板上格线呈青色、肉眼明显偏色; "
-                  "放开 R 后格线与 PC 观感一致。混合方式/宽高/Z 仍严格照原版。"
-    },
-    ("Custom/GridShader", 1, "color_mask"): {
-        "expect": "RGBA",
-        "reason": "同上(逐光叠加 pass, 保持与 FORWARDBASE 同一口径)",
-    },
+    # 目前无豁免: GridShader 的 ColorMask GBA 已于 v1.86 恢复为原版口径。
 }
 
 STATE_RE = {

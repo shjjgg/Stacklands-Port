@@ -295,11 +295,6 @@ def parse_pass(body: str) -> dict:
 # 已登记的、与原版有意不同的渲染状态(与 tools/verify_shader_state.py 的 WAIVERS 同源)。
 # 每条都要写明"为什么"和"证据在哪", 否则过一段时间没人知道该不该保留。
 WAIVERS = {
-    # GridShader: 原版 ColorMask GBA(锁死板面 R 通道), 端口放开为 RGBA。
-    #   证据: 对照 PC 原版截图, 格线像素相对板面 R+6/G+8/B+7 三通道同步提亮(中性);
-    #   沿用 GBA 时绿色森林板上格线呈青色, 肉眼明显偏色。
-    ("Custom/GridShader", 0, 0, "color_mask"): 15,
-    ("Custom/GridShader", 0, 1, "color_mask"): 15,
 }
 WAIVE_HITS = []   # 实际命中的豁免, 结束时打印, 免得静默通过
 

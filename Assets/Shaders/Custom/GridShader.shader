@@ -20,7 +20,10 @@ Shader "Custom/GridShader"
             ZTest LEqual
             ZWrite Off
             Blend One OneMinusSrcAlpha
-            // 有意偏离原版 ColorMask GBA: 见 tools/verify_shader_state.py 的 WAIVERS 登记(PC 截图实测三通道同步提亮)。
+            // 原版 pass_state color_mask=14(GBA): 锁死板面 R 通道, 只提亮 G/B。
+            //   v1.86 复核: PC 参考帧实测线像素 ΔR≈+1~+4 / ΔG≈+6~+9 / ΔB≈+3~+7, 与"R 不动"一致;
+            //   早前"三通道同步提亮"的判断来自压缩噪点, 已纠正, 不再偏离。
+            ColorMask GBA
 
             CGPROGRAM
             #pragma vertex vert
@@ -100,7 +103,8 @@ Shader "Custom/GridShader"
             ZTest LEqual
             ZWrite Off
             Blend One One
-            // 有意偏离原版 ColorMask GBA: 见 tools/verify_shader_state.py 的 WAIVERS 登记(PC 截图实测三通道同步提亮)。
+            // 同 base pass: 原版 color_mask=14(GBA)
+            ColorMask GBA
 
             CGPROGRAM
             #pragma vertex vert
