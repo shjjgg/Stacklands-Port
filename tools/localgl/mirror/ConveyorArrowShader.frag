@@ -5,15 +5,15 @@ uniform float _SideLength; uniform float _Noise; uniform float _LineThickness; u
 uniform vec4 _Time;
 layout(location = 3, component = 0) in vec3 vWp;
 layout(location = 0) out vec4 SV_Target;
-float SdfFractSin(float x) { return fract(sin(round(x)) * 43758.546875) - 0.5; }
+float SdfFractSin(float x) { return fract(sin(roundEven(x)) * 43758.546875) - 0.5; }
 void SdfJitter(float wx, float wz, float noise, float timeY, out vec2 p)
 {
     float h1 = SdfFractSin(wx * 1000.0);                                   // _105
     float z1 = wz + h1 * noise * 0.005;                                    // _110.._113
     float h2 = SdfFractSin(z1 * 500.0);                                    // _121
-    float h3 = SdfFractSin((round(z1 * 10.0) + timeY) * 250.0);            // _127.._133
+    float h3 = SdfFractSin((roundEven(z1 * 10.0) + timeY) * 250.0);            // _127.._133
     float x1 = wx + h2 * noise * 0.005 + h3 * 0.005;                       // _134
-    float h4 = SdfFractSin((round(x1 * 10.0) + timeY) * 250.0);            // _137.._143
+    float h4 = SdfFractSin((roundEven(x1 * 10.0) + timeY) * 250.0);            // _137.._143
     float z2 = z1 + h4 * 0.005;                                            // _144
     p = vec2(x1, z2);
 }

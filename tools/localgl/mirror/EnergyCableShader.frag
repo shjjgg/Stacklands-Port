@@ -9,16 +9,16 @@ layout(location = 1, component = 0) in vec2 vUv;
 layout(location = 3, component = 0) in vec3 vWorldPos;
 layout(location = 0) out vec4 SV_Target;
 
-float FSin(float x){ return fract(sin(round(x)) * 43758.546875) - 0.5; }
+float FSin(float x){ return fract(sin(roundEven(x)) * 43758.546875) - 0.5; }
 
 void Jitter(float wx, float wz, float noise, float timeY, out vec2 p)
 {
     float h1 = FSin(wx * 1000.0);
     float z1 = wz + h1 * noise * 0.005;
     float h2 = FSin(z1 * 500.0);
-    float h3 = FSin((round(z1 * 10.0) + timeY) * 250.0);
+    float h3 = FSin((roundEven(z1 * 10.0) + timeY) * 250.0);
     float x1 = wx + h2 * noise * 0.005 + h3 * 0.005;
-    float h4 = FSin((round(x1 * 10.0) + timeY) * 250.0);
+    float h4 = FSin((roundEven(x1 * 10.0) + timeY) * 250.0);
     p = vec2(x1, z1 + h4 * 0.005);
 }
 
@@ -67,10 +67,10 @@ vec3 frag(vec2 uv, vec3 wp)
     vec3  colB  = pulse ? mix(colA, _Color.rgb, covL) : colA;
 
     float r2    = _OutlineThickness * 2.0 + _LineThickness;
-    float cov2  = Band(dWave2, r2, aa);
+    float cov2  = Band(dWave2, r1, aa);
     vec3  colC  = mix(colB, _OutlineColor.rgb, cov2);
 
-    float cov3  = cov2 * Band(d, r2, aa);
+    float cov3  = Band(dWave2, r2, aa) * Band(d, r2, aa);
     bool  behind = _IsBehind < 0.5;
     if (!behind) return mix(_Color.rgb, _OutlineColor.rgb, covL) * (1.0 - cov1);
     return colC * (1.0 - cov3);

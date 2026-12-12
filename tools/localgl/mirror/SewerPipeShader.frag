@@ -9,7 +9,7 @@ layout(location = 1, component = 0) in vec2 vUv;
 layout(location = 3, component = 0) in vec3 vWorldPos;
 layout(location = 0) out vec4 SV_Target;
 
-float FSin(float x){ return fract(sin(round(x)) * 43758.546875) - 0.5; }
+float FSin(float x){ return fract(sin(roundEven(x)) * 43758.546875) - 0.5; }
 
 vec2 Jitter(float wx, float wz, float noise)
 {

@@ -80,9 +80,12 @@ Shader "Custom/EnergyCableShader"
                 float4 colB  = pulse ? lerp(colA, _Color, covL) : colA;  // _314.._317
 
                 float r2     = _OutlineThickness * 2.0 + _LineThickness; // _318
-                float cov2   = SdfBand(dWave2, r2, aa);                   // _328
+                // v1.85 修正: colC 的混合用的是 **r1 半径上的波线带**(_328 = clamp((_325-_270)/_273),
+                //   _270/_273 都是 r1=_268 的 AA 边界), 不是 r2 —— 之前拿 r2 算, 波线到 r1..r2 之间
+                //   本该描边的地方被涂成 _Color(红), 真机上表现为电线上多出一条红色内边。
+                float cov2   = SdfBand(dWave2, r1, aa);                  // _328
                 float4 colC  = lerp(colB, _OutlineColor, cov2);          // _333.._336
-                float cov3   = cov2 * SdfBand(d, r2, aa);            // _340
+                float cov3   = SdfBand(dWave2, r2, aa) * SdfBand(d, r2, aa); // _337.._340
 
                 bool behind  = _IsBehind < 0.5;                          // _263
                 if (!behind)                                             // _349.._352: 前景直接 line+in -> out
@@ -146,9 +149,9 @@ Shader "Custom/EnergyCableShader"
                 float4 colB = pulse ? lerp(colA, _Color, covL) : colA;
 
                 float r2    = _OutlineThickness * 2.0 + _LineThickness;
-                float cov2  = SdfBand(dWave2, r2, aa);
+                float cov2  = SdfBand(dWave2, r1, aa);                     // _328 用 r1 半径
                 float4 colC = lerp(colB, _OutlineColor, cov2);
-                float cov3  = cov2 * SdfBand(d, r2, aa);                   // _337.._340
+                float cov3  = SdfBand(dWave2, r2, aa) * SdfBand(d, r2, aa); // _337.._340
 
                 bool behind = _IsBehind < 0.5;
                 if (!behind)                                               // _349.._352

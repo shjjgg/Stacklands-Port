@@ -7,9 +7,9 @@ vec3 frag(vec2 vUv){
 
                 float x = vUv.x, y = vUv.y;
 
-                float h1 = fract(sin(round(y * 150.0)) * 43758.546875) - 0.5;   // _175
+                float h1 = fract(sin(roundEven(y * 150.0)) * 43758.546875) - 0.5;   // _175
                 float xs = x + h1 * 0.01;                                       // _178
-                float h2 = fract(sin(round(xs * 150.0)) * 43758.546875) - 0.5;   // _184
+                float h2 = fract(sin(roundEven(xs * 150.0)) * 43758.546875) - 0.5;   // _184
                 float ys = y + h2 * 0.05;                                       // _185
 
                 float dx = abs(dFdx(xs)) + abs(dFdy(xs));                          // _194

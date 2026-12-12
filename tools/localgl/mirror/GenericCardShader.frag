@@ -5,7 +5,7 @@ uniform vec4  _Size;              // xy=半尺寸, z 未用
 uniform float _BorderThickness;
 layout(location = 1, component = 0) in vec2 TEXCOORD;
 layout(location = 0) out vec4 SV_Target;
-float HashSpan(float x) { return fract(sin(round(x)) * 43758.546875) - 0.5; }
+float HashSpan(float x) { return fract(sin(roundEven(x)) * 43758.546875) - 0.5; }
 void main()
 {
     float vy0 = (TEXCOORD.y - 0.5) * 0.33333334;
