@@ -85,6 +85,11 @@ jobs:
 
       # 审计脚本自测: 构建 job 在工程未落地时会被跳过, 若审计逻辑本身写错(例如 ABI 解析恒为空)
       # 就会永远绿 —— 所以把 verify_apk / strict_log_audit 的判定用合成样本钉死在 CI 里。
+      # 事故复盘 2026-12-12: 一次 merge 冲突没解决就 add -A 提交, 冲突标记进了 main。
+      # 这类错误编译器/单测都拦不住(标记在 .py/.md 里), 所以单独扫一遍全部文本文件。
+      - name: Conflict markers
+        run: python3 tools/lint_conflict_markers.py --root .
+
       # C# 编辑器脚本静态门: 没有编译器的环境里, 拦住"缺 using / 用了不存在的成员 / 括号不配对"这类
       # 必编译不过的问题(三者都真实发生过)。API 白名单 = docs/api_verified.json(逐条附文档页)。
       - name: C# editor script static gate
