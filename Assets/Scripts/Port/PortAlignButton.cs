@@ -374,37 +374,100 @@ namespace StacklandsPort
             if (_go.activeSelf != want) _go.SetActive(want);
         }
 
-        // 原版口径: WorldManager.SnapCardsToGrid() —— 每张卡吸附到最近的栅格点并闪一下栅格线,
-        // 卡不换位置、不重排、不居中(0.75 / 0.85 格距, PC 同款)。
+        // 对齐 = 原版"就近吸格" + 一格只放一摞。
+        //   原版 WorldManager.SnapCardsToGrid() 只做 x=round(x/0.75)*0.75、z=round(z/0.85)*0.85:
+        //   它保证"吸到最近的格心", 但不保证两个格心不撞车 —— 间距不足半格的两张卡会吸进同一格
+        //   完全重叠, 随后原版 PushAwayFromOthers 又会互相顶开, 于是点完看着位置是乱的。
+        //   v1.87 起保留"就近"规则本身(不排序、不重排、不居中), 只补一条占格约束:
+        //   同一格已有卡就沿格线向外找最近的空格, 落点始终在格心上 —— 位置可预期、不叠不顶。
+        static long CellKey(int kx, int kz) { return ((long)kx << 32) ^ (uint)kz; }
+
         int AlignAll()
         {
             var wm = WorldManager.instance;
             if (wm == null) return 0;
-            int n = 0;
-            // v1.48: 算式自证 —— 原版 WorldManager.SnapCardsToGrid 就是
-            //   x = RoundToInt(x / GridWidth) * GridWidth, z = RoundToInt(z / GridHeight) * GridHeight
-            //   这里把前 3 张的"当前坐标 → 期望吸附点"原样算出来打进日志, 事后可逐值核对;
-            //   真正落地仍然只调原版函数本身, 不自己写第二套逻辑。
-            try
+            float cw = Mathf.Max(0.1f, wm.GridWidth);
+            float ch = Mathf.Max(0.1f, wm.GridHeight);
+
+            var list = new List<GameCard>();
+            foreach (var c in wm.AllCards)
             {
-                foreach (var c in wm.AllCards)
-                {
-                    if (c == null || c.HasParent || c.CardData is Mob) continue;
-                    n++;
-                    if (n <= 3)
-                    {
-                        var p = c.transform.position;
-                        float ex = Mathf.RoundToInt(p.x / wm.GridWidth) * wm.GridWidth;
-                        float ez = Mathf.RoundToInt(p.z / wm.GridHeight) * wm.GridHeight;
-                        PortLog.Write(Tag + "吸附自证 卡" + n + " 前=(" + p.x.ToString("F3") + ","
-                            + p.z.ToString("F3") + ") 期望=(" + ex.ToString("F3") + "," + ez.ToString("F3")
-                            + ") 格=" + wm.GridWidth.ToString("F2") + "/" + wm.GridHeight.ToString("F2"));
-                    }
-                }
+                if (c == null || c.CardData == null) continue;
+                if (c.HasParent || c.BeingDragged) continue;              // 摞里的跟随根卡; 手上按着的不抢
+                if (c.CardData is Mob) continue;                          // 村民自己走
+                if (c.IsWorking || c.IsEquipped) continue;                // 干活/装备中不挪
+                if (c.MyBoard == null || !c.MyBoard.IsCurrent) continue;  // 只管当前牌桌
+                list.Add(c);
             }
-            catch { }
-            wm.SnapCardsToGrid();
-            return n;
+            int n = list.Count;
+            if (n == 0) { wm.SnapCardsToGrid(); return 0; }
+
+            // 先占格顺序: 本来离格心越近的先占(它才是"该留在这一格"的), 再按位置保证可复现
+            list.Sort(delegate (GameCard a, GameCard b)
+            {
+                var pa = a.transform.position;
+                var pb = b.transform.position;
+                float oa = Mathf.Abs(pa.x - Mathf.Round(pa.x / cw) * cw) + Mathf.Abs(pa.z - Mathf.Round(pa.z / ch) * ch);
+                float ob = Mathf.Abs(pb.x - Mathf.Round(pb.x / cw) * cw) + Mathf.Abs(pb.z - Mathf.Round(pb.z / ch) * ch);
+                if (Mathf.Abs(oa - ob) > 1e-4f) return oa.CompareTo(ob);
+                if (Mathf.Abs(pb.z - pa.z) > 0.01f) return pb.z.CompareTo(pa.z);
+                return pa.x.CompareTo(pb.x);
+            });
+
+            float halfW = Mathf.Max(0.1f, list[0].GetWidth()) * 0.5f;
+            float halfH = Mathf.Max(0.1f, list[0].GetHeight()) * 0.5f;
+            var lim = wm.CurrentBoard != null ? wm.CurrentBoard.WorldBounds
+                                              : new Bounds(Vector3.zero, new Vector3(200f, 1f, 200f));
+
+            var taken = new Dictionary<long, int>(n * 2);
+            int pushed = 0, moved = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var c = list[i];
+                var p = c.transform.position;
+                int kx = Mathf.RoundToInt(p.x / cw);
+                int kz = Mathf.RoundToInt(p.z / ch);
+                if (taken.ContainsKey(CellKey(kx, kz)))
+                {
+                    // 沿格线向外找最近的空格(按到本卡当前位置的真实距离挑)
+                    pushed++;
+                    float bestD = float.MaxValue;
+                    int bx = kx, bz = kz;
+                    for (int r = 1; r <= 40 && bestD == float.MaxValue; r++)
+                    {
+                        for (int dx = -r; dx <= r; dx++)
+                        {
+                            for (int dz = -r; dz <= r; dz++)
+                            {
+                                if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != r) continue;   // 只看第 r 圈
+                                int tx = kx + dx, tz = kz + dz;
+                                if (taken.ContainsKey(CellKey(tx, tz))) continue;
+                                float ex = tx * cw, ez = tz * ch;
+                                if (ex < lim.min.x + halfW + 0.1f || ex > lim.max.x - halfW - 0.1f) continue;
+                                if (ez < lim.min.z + halfH + 0.1f || ez > lim.max.z - halfH - 0.1f) continue;
+                                float d = (ex - p.x) * (ex - p.x) + (ez - p.z) * (ez - p.z);
+                                if (d < bestD) { bestD = d; bx = tx; bz = tz; }
+                            }
+                        }
+                    }
+                    if (bestD == float.MaxValue) { bx = kx; bz = kz; }   // 40 圈内没空位就原地(极端拥挤)
+                    kx = bx; kz = bz;
+                }
+                taken[CellKey(kx, kz)] = 1;
+
+                float x = Mathf.Clamp(kx * cw, lim.min.x + halfW + 0.1f, lim.max.x - halfW - 0.1f);
+                float z = Mathf.Clamp(kz * ch, lim.min.z + halfH + 0.1f, lim.max.z - halfH - 0.1f);
+                var t = c.transform.position;
+                t.x = x;
+                t.z = z;
+                c.TargetPosition = t;
+                moved++;
+            }
+            wm.gridAlpha = 1f;   // 原版的格线闪一下
+
+            PortLog.Write(Tag + "对齐 n=" + n + " 挪=" + moved + " 撞格改派=" + pushed
+                + " 格=" + cw.ToString("F2") + "/" + ch.ToString("F2"));
+            return moved;
         }
     }
 }
