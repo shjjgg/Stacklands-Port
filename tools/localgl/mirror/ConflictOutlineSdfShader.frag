@@ -8,7 +8,7 @@ layout(location = 1, component = 0) in vec2 vUv;
 layout(location = 3, component = 0) in vec3 vWorldPos;
 layout(location = 0) out vec4 SV_Target;
 
-float FSin(float x){ return fract(sin(round(x)) * 43758.546875) - 0.5; }
+float FSin(float x){ return fract(sin(roundEven(x)) * 43758.546875) - 0.5; }
 
 vec3 frag(vec2 uv, vec3 wp)
 {
@@ -16,9 +16,9 @@ vec3 frag(vec2 uv, vec3 wp)
     float h1 = FSin(wx * 800.0);
     float z1 = wz + h1 * 0.007;
     float h2 = FSin(z1 * 400.0);
-    float h3 = FSin((round(z1 * 10.0) + _Time.y) * 200.0);
+    float h3 = FSin((roundEven(z1 * 10.0) + _Time.y) * 200.0);
     float x1 = wx + h2 * 0.007 + h3 * 0.01;
-    float h4 = FSin((round(x1 * 10.0) + _Time.y) * 200.0);
+    float h4 = FSin((roundEven(x1 * 10.0) + _Time.y) * 200.0);
     float z2 = z1 + h4 * 0.01;
 
     vec2 q = max(abs(vec2(x1, z2) - _ObjPos.xz) - _Size.xy * 0.5, 0.0);

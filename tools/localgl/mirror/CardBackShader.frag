@@ -7,7 +7,7 @@ layout(location = 0) out vec4 SV_Target;
 void main()
 {
     vec2 uv = TEXCOORD;
-    float band = min(floor(fract((uv.x + uv.y) * 10.0) + 0.5) + 0.8, 1.0);
+    float band = min(((fract((uv.x + uv.y) * 10.0) > 0.5) ? 1.0 : 0.0) + 0.8, 1.0);
     vec3 tex = texture(u_t0_s2, uv).rgb * u_color * band;
     bool outside_ = (uv.x < 0.13677685) || (uv.x > 0.86322314) || (uv.y < 0.05) || (uv.y > 0.95);
     vec3 albedo = outside_ ? vec3(0.0) : tex;

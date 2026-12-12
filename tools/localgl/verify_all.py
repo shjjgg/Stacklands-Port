@@ -3,11 +3,15 @@
 用法: python3 tools/localgl/verify_all.py [--size 384]
 """
 import subprocess, sys, os, json
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cases import CASES
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 R = 'python3 tools/localgl/render.py'
 D = 'python3 tools/shot_diff.py'
 S = int(sys.argv[sys.argv.index('--size')+1]) if '--size' in sys.argv else 384
 
+<<<<<<< HEAD
 CASES = [
   # 名字, 原版 PS, 原版 override, 原版 --set, 端口镜像, 端口 --set
   dict(name='CardBackShader',
@@ -178,6 +182,8 @@ CASES = [
        por='tools/localgl/mirror/GenericCardShader.frag', por_set=['_Color=1,1,1,1','_Size=0.5,0.5,0,0','_BorderThickness=0.02']),
 ]
 
+=======
+>>>>>>> develop
 def run(cmd):
     subprocess.run(cmd, shell=True, cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

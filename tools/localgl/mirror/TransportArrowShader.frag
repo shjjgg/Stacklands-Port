@@ -10,7 +10,7 @@ layout(location = 1, component = 0) in vec2 vUv;
 layout(location = 3, component = 0) in vec3 vWorldPos;
 layout(location = 0) out vec4 SV_Target;
 
-float FSin(float x){ return fract(sin(round(x)) * 43758.546875) - 0.5; }
+float FSin(float x){ return fract(sin(roundEven(x)) * 43758.546875) - 0.5; }
 
 // 原版 TransportArrow 的抖动只用了前两个哈希(_118/_128), 没有 h3/h4
 void BezierD(vec2 p, vec2 p0, vec2 p1, vec2 p2, out float best, out float arc)

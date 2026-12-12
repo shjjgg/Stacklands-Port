@@ -49,7 +49,9 @@ Shader "Custom/CardBackShader"
                 //   L236 对角斜纹 _225 = min(round(frac((u+v)*10.0))+0.8, 1.0) 调制贴图(0.8/1.0 交替, 共 10 条)
                 //   L241 内缩边框 _237 = (u<0.13677685 || u>0.86322314 || v<0.05 || v>0.95) → albedo 置 0
                 float2 cbUv = i.uv;
-                float  cbBand = min(floor(frac((cbUv.x + cbUv.y) * 10.0) + 0.5) + 0.8, 1.0);
+                // v1.85: 原版是 roundEven(frac(x)) —— 恰好 0.5 的斜纹像素取 **0**(band 0.8),
+                //   floor(f+0.5) 却是半数进位(取 1), 384² 下正好在一条 1px 对角线上出现亮带差。
+                float  cbBand = min(((frac((cbUv.x + cbUv.y) * 10.0) > 0.5) ? 1.0 : 0.0) + 0.8, 1.0);
                 float3 cbTex  = tex2D(_MainTex, cbUv).rgb * _Color.rgb * cbBand;
                 bool   cbOut  = (cbUv.x < 0.13677685) || (cbUv.x > 0.86322314) || (cbUv.y < 0.05) || (cbUv.y > 0.95);
                 float3 albedo = cbOut ? float3(0, 0, 0) : cbTex;
@@ -95,7 +97,9 @@ Shader "Custom/CardBackShader"
             float4 frag(v2f i) : SV_Target
             {
                 float2 cbUv = i.uv;
-                float  cbBand = min(floor(frac((cbUv.x + cbUv.y) * 10.0) + 0.5) + 0.8, 1.0);
+                // v1.85: 原版是 roundEven(frac(x)) —— 恰好 0.5 的斜纹像素取 **0**(band 0.8),
+                //   floor(f+0.5) 却是半数进位(取 1), 384² 下正好在一条 1px 对角线上出现亮带差。
+                float  cbBand = min(((frac((cbUv.x + cbUv.y) * 10.0) > 0.5) ? 1.0 : 0.0) + 0.8, 1.0);
                 float3 cbTex  = tex2D(_MainTex, cbUv).rgb * _Color.rgb * cbBand;
                 bool   cbOut  = (cbUv.x < 0.13677685) || (cbUv.x > 0.86322314) || (cbUv.y < 0.05) || (cbUv.y > 0.95);
                 float3 albedo = cbOut ? float3(0, 0, 0) : cbTex;

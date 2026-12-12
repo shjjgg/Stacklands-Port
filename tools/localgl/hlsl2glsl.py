@@ -20,6 +20,9 @@ def convert(src):
     s = re.sub(r'\brsqrt\((.*?)\)', r'(1.0/sqrt(\1))', s)
     s = re.sub(r'\bddx\(', 'dFdx(', s)
     s = re.sub(r'\bddy\(', 'dFdy(', s)
+    # HLSL round() 语义是 round-to-nearest-even(D3D/SPIR-V 都是 roundEven);
+    # GLSL 的 round() 是半数远离零, 直译会在 hash 的 sin(round(x*150)) 上产生零星大差
+    s = re.sub(r'\bround\(', 'roundEven(', s)
     s = re.sub(r'\bstatic\b', '', s)
     s = re.sub(r'\bUNITY_\w+\([^)]*\)\s*;', '', s)
     return s

@@ -17,7 +17,7 @@ vec4 BoosterIcon(vec2 rc)
     return texture(_IconTex, _IconUV.zw + f * _IconUV.xy);
 }
 
-float HashRaw(float x) { return fract(sin(round(x)) * 43758.546875); }
+float HashRaw(float x) { return fract(sin(roundEven(x)) * 43758.546875); }
 
 vec3 BoosterAlbedo(vec2 uv, vec3 worldPos)
 {

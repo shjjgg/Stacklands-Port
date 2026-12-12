@@ -3,6 +3,13 @@
 > 版本号 = `Assets/Editor/PortBuild.cs` 的 `PortVersionName`；调试版自动追加 `-dbg`。
 > `develop` 出调试版（默认自动打开原版 DebugScreen），`main` 出游玩版，两者共用同一包名 `com.sokpop.stacklands.port`，互相覆盖安装。
 
+## 1.85 — 两处 shader 偏差修正 + 对照表补全
+
+- `EnergyCableShader`：`colC` 的混合权重误用了 `r2 = 2*outline + line` 的半径，原版 `_328` 用的是 **r1 = outline + line** 半径上的波线带（`_270/_273` 都由 `_268` 推出）。导致波线在 r1..r2 之间本该描边的一圈被涂成 `_Color`（红），真机上是电线上的一条红内边。修正后该用例 2.09 → 0.03（仅 16 px AA）。
+- `CardBackShader`：斜纹 `min(round(frac((u+v)*10))+0.8, 1.0)` 里原版是 `roundEven`——正好 0.5 的像素取 0（band 0.8），端口用 `floor(f+0.5)` 会进位（band 1.0）。384² 下表现为一条 1px 对角亮带。改为严格 `> 0.5` 判据后该用例 0.07 → 0.000。
+- 本地对照工具：`hlsl2glsl` 统一把 HLSL `round()` 译成 GLSL `roundEven()`（D3D/SPIR-V 语义），15 个手写镜像同步；新增 `cases.py`（用例表抽公共）、`probe_case.py`（把残差定位到像素坐标）、`gen_card_mirrors.py`（卡面镜像生成器）。`verify_all` 现 20/20 全部可跑。
+- 剩余残差：FloorShader 0.20 / Forest 0.04 / Island 0.31（都是平面最外 1–2 px 边界行，p95=0）、StatusBar 3 px（`band==0` 处原版是 0/0=NaN，端口加了 `max(dy,1e-6)` 保护），均为边界/退化像素，非可见偏差。
+
 ## 1.84 — 清理一次性取证脚本
 
 - 删除 14 个排查期专用脚本（`PortStackProbe` 1466 行、`PortShaderBench`、`PortRenderAudit`、`PortFrameDump`、`PortBoosterProbe`、`PortPackLineProbe`、`PortTouchDiag`、`PortUiDump`、`PortNullAudit`、`PortCardTexProbe`、`PortProbeEarly/Late`、`PortGearFix`、`PortQuickMenu`），`Assets/Scripts/Port/` 从 43 个文件降到 29 个。

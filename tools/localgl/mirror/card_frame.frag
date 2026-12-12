@@ -17,9 +17,15 @@ layout(location = 0) out vec4 SV_Target;
 vec3 frag(vec2 vUv, vec3 vWp){
 
     vec3 viewDir = normalize(_WorldSpaceCameraPos - vWp);
+<<<<<<< HEAD
                 float j1 = fract(sin(round(vUv.y * 150.0)) * 43758.546875);
                 float jx = vUv.x + j1 * 0.005;
                 float j2 = fract(sin(round(jx * 150.0)) * 43758.546875);
+=======
+                float j1 = fract(sin(roundEven(vUv.y * 150.0)) * 43758.546875);
+                float jx = vUv.x + j1 * 0.005;
+                float j2 = fract(sin(roundEven(jx * 150.0)) * 43758.546875);
+>>>>>>> develop
                 float jy = vUv.y + j2 * 0.005;
                 float aaU = max(abs(dFdx(jx)) + abs(dFdy(jx)), 1e-5);   // _224
                 float aaV = max(abs(dFdx(jy)) + abs(dFdy(jy)), 1e-5);   // _225
