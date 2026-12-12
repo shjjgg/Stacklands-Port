@@ -17,11 +17,16 @@ CASES = [
   dict(name='CardShaderTest(frame)',
        ref='shader_extract/glsl_exact/Custom__CardShaderTest__16_PS.glsl',
        ref_ov='vec4(_435,_435,_435,1.0)', ref_set=[],
-       por='tools/localgl/mirror/card_frame.frag', por_set=['_Color=1,1,1,1','_Color2=1,1,1,1','_IconColor=0,0,0,0','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
+       por='tools/localgl/mirror/card_frame.frag', por_set=['_Color=0.85,0.75,0.55,1','_Color2=0.25,0.45,0.85,1','_IconColor=0.08,0.07,0.06,1',
+                '_BorderColor=0,0,0,1','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
   dict(name='CardShaderTest(albedo)',
        ref='shader_extract/glsl_exact/Custom__CardShaderTest__16_PS.glsl',
-       ref_ov='vec4(_486,_487,_488,1.0)', ref_set=['cb0._m6=1,1,1','cb0._m8=1,1,1','cb0._m10=0,0,0','cb0._m13=0,0,0'],
-       por='tools/localgl/mirror/card_albedo.frag', por_set=['_Color=1,1,1,1','_Color2=1,1,1,1','_IconColor=0,0,0,0','_BorderColor=0,0,0,0','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
+       tex='tools/localgl/assets/grad.png',
+       ref_ov='vec4(_486,_487,_488,1.0)',
+       ref_set=['cb0._m6=0.85,0.75,0.55','cb0._m8=0.25,0.45,0.85','cb0._m10=0,0,0','cb0._m13=0.08,0.07,0.06'],
+       por='tools/localgl/mirror/card_albedo.frag',
+       por_set=['_Color=0.85,0.75,0.55,1','_Color2=0.25,0.45,0.85,1','_IconColor=0.08,0.07,0.06,1',
+                '_BorderColor=0,0,0,1','_IconUV=1,1,0,0','_Time=0,0,0,0','_WorldSpaceCameraPos=0,0,-6']),
   dict(name='FloorShader',
        plane=9.0,
        ref='shader_extract/glsl_exact/Custom__FloorShader__08_PS.glsl',
@@ -188,8 +193,9 @@ for c in CASES:
     pl = f" --plane {c['plane']}" if c.get('plane') else ''
     wp = f" --wpname {c['wp']}" if c.get('wp') else ''
     ov = f" --override \"{c['ref_ov']}\"" if c.get('ref_ov') else ''
+    pov = f" --override \"{c['por_ov']}\"" if c.get('por_ov') else ''
     run(f"{R} {c['ref']} {a} --size {S}{tex}{pl}{wp}{ov} " + ' '.join(f'--set {s}' for s in c['ref_set']))
-    run(f"{R} {c['por']} {b} --size {S}{tex}{pl}{wp} " + ' '.join(f'--set {s}' for s in c['por_set']))
+    run(f"{R} {c['por']} {b} --size {S}{tex}{pl}{wp}{pov} " + ' '.join(f'--set {s}' for s in c['por_set']))
     out = subprocess.run(f"{D} {a} {b} --out /tmp/va_diff", shell=True, cwd=ROOT, capture_output=True, text=True).stdout
     j = json.loads(out.split('\n')[0])
     rows.append((c['name'], j['mean'], j['p95'], j['max'], j['over12_pct']))
