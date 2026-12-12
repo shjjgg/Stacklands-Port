@@ -1,0 +1,48 @@
+name: static gates
+
+# 纯校验工作流: 秒级, 不占 Unity 席位。
+# 背景: 2026-12-12 之前任何 tools/ 改动都会触发整套 Unity 构建(13 分钟), 而真正的静态门
+# (ShaderLab 保真、冲突标记)反而因为 if 条件写错被静默跳过。这里把它们单独钉死。
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'Assets/**'
+      - 'tools/**'
+      - 'shader_extract/**'
+      - '.github/workflows/gates.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: gates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Conflict markers
+        run: python3 tools/lint_conflict_markers.py --root .
+
+      - name: ShaderLab fidelity selftest
+        run: python3 tools/verify_shaderlab_fidelity.py --selftest
+
+      - name: ShaderLab fidelity (all 30 shaders)
+        run: python3 tools/verify_shaderlab_fidelity.py --shaders Assets/Shaders --expect-shaders 30
+
+      - name: Shader render state vs ledger
+        run: python3 tools/verify_shader_state.py --strict
+
+      - name: C# editor API gate
+        run: |
+          shopt -s nullglob
+          for f in Assets/Editor/*.cs; do python3 tools/lint_unity_api_usage.py --file "$f" --strict-unused; done
+
+      - name: Project preflight
+        run: python3 tools/preflight_project.py

@@ -7,9 +7,12 @@ name: unity-android-il2cpp
 on:
   push:
     branches: [ main, develop ]
-    paths-ignore:            # 纯文档/台账改动不占用 Unity 席位
+    paths-ignore:            # 纯文档/台账/工具改动不占用 Unity 席位(工具改动交给 gates.yml 秒级校验)
       - 'docs/**'
       - '**.md'
+      - 'tools/**'
+      - 'shader_extract/**'
+      - '.github/**'
   pull_request:
   workflow_dispatch:
     inputs:

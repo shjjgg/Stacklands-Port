@@ -36,3 +36,8 @@ for c in CASES:
 print('%-26s %8s %8s %6s %8s' % ('对照项', '均值差', 'p95', '最大', '>12占比%'))
 for n, m, p, mx, pct in rows:
     print('%-26s %8.2f %8.0f %6.0f %8.2f' % (n, m, p, mx, pct))
+
+# 退化像素/已知 tie 的说明: 表里数字照实打印, 备注单独一行, 免得被当成"又坏了"
+for c in CASES:
+    if c.get('note'):
+        print('  备注 %-26s %s' % (c['name'], c['note']))
