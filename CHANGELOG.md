@@ -3,6 +3,12 @@
 > 版本号 = `Assets/Editor/PortBuild.cs` 的 `PortVersionName`；调试版自动追加 `-dbg`。
 > `develop` 出调试版（默认自动打开原版 DebugScreen），`main` 出游玩版，两者共用同一包名 `com.sokpop.stacklands.port`，互相覆盖安装。
 
+## 1.86 — 对齐键改为真排版
+
+- `PortAlignButton.AlignAll()` 不再调原版 `WorldManager.SnapCardsToGrid()`。旧行为是 `x=round(x/0.75)*0.75`、`z=round(z/0.85)*0.85` 的就近取整：卡片原来的散布关系被保留，间距不足半格的相邻卡吸进同一格后**完全重叠**，另一批格子空着，点完就是一团乱。
+- 新行为：取当前牌桌上未堆叠的卡（整摞算一个单元，跳过 `Mob`/拖拽中/干活中/装备中/非当前牌桌），按 `CardData.Name` → 摞高 → 位置的稳定序排序，按当前散布区域的宽高比算列数，依次填满矩形网格；格距取 `WorldManager.GridWidth/GridHeight`，与可见格线同相位（格心在 `k*格距`），整块居中于原范围并夹在 `CurrentBoard.WorldBounds` 内；只写 `TargetPosition` 交给原版 lerp，并置 `gridAlpha=1` 闪一次格线。
+- 单张卡（n<2）仍走原版 `SnapCardsToGrid()`，保留原手感。左下 `InfoBox` 提示文案同步改为"整理成整齐网格，同名牌相邻"。
+
 ## 1.85 — 两处 shader 偏差修正 + 对照表补全
 
 - `EnergyCableShader`：`colC` 的混合权重误用了 `r2 = 2*outline + line` 的半径，原版 `_328` 用的是 **r1 = outline + line** 半径上的波线带（`_270/_273` 都由 `_268` 推出）。导致波线在 r1..r2 之间本该描边的一圈被涂成 `_Color`（红），真机上是电线上的一条红内边。修正后该用例 2.09 → 0.03（仅 16 px AA）。

@@ -9,8 +9,8 @@
 //      依次兜底), 不自己画纸面;
 //   3) 交互也用原版组件 CustomButton 本体 —— 悬停描边、按下缩放、点击音效(AudioManager.me.Click)、
 //      禁用态灰化、TooltipText 全部免费继承原版行为, 不再手写 Button;
-//   4) 点击行为仍是原版自己的 WorldManager.SnapCardsToGrid() (最近栅格点吸附, 0.75/0.85,
-//      不重排不居中 —— 与 PC 按格吸附键完全一致); 图标沿用 PortAlignIcon.png 的手绘墨线语义。
+//   4) 点击行为最初直接调原版 WorldManager.SnapCardsToGrid(); v1.86 起改为真正的排版(见 AlignAll
+//      注释: 原版 snap 只做就近取整, 相邻卡会挤进同一格完全重叠, 点完是一团乱)。
 // 只加一个按钮, 不改任何原版 UI 与游戏逻辑。
 using System;
 using System.Collections;
@@ -98,7 +98,7 @@ namespace StacklandsPort
                     if (sel != null && sel.isFocused) return;
                 }
                 int moved = AlignAll();
-                PortLog.Write(Tag + "键盘 E 触发, 吸附卡牌=" + moved);
+                PortLog.Write(Tag + "键盘 E 触发, 整理卡牌=" + moved);
             }
             catch (Exception e)
             {
@@ -247,7 +247,7 @@ namespace StacklandsPort
             // 悬停/点按信息框: 用原版 ShowInfoBox, 文案与原版一致口径
             var si = go.AddComponent<ShowInfoBox>();
             si.InfoBoxTitle = "对齐";
-            si.InfoBoxText = "把散落的卡牌吸附到最近的格子。";
+            si.InfoBoxText = "把散落的卡牌整理成整齐网格，同名牌相邻。";
 
             // 图标: 复用模板按钮图标子节点的内缩比例, 换成本作手绘墨线对齐图标
             var srcIcon = FindIconChild(srcRt, srcImg);
@@ -318,8 +318,8 @@ namespace StacklandsPort
                 if (Time.unscaledTime - _lastAlign < 0.8f) return;
                 _lastAlign = Time.unscaledTime;
                 int moved = AlignAll();
-                PortLog.Write(Tag + "点击对齐(原生键), 吸附卡牌=" + moved);
-                ShowHint("对齐", "把散落的卡牌吸附到最近的格子。", 5f);
+                PortLog.Write(Tag + "点击对齐(原生键), 整理卡牌=" + moved);
+                ShowHint("对齐", "把散落的卡牌整理成整齐网格，同名牌相邻。", 5f);
             }
             catch (Exception e)
             {
@@ -374,37 +374,107 @@ namespace StacklandsPort
             if (_go.activeSelf != want) _go.SetActive(want);
         }
 
-        // 原版口径: WorldManager.SnapCardsToGrid() —— 每张卡吸附到最近的栅格点并闪一下栅格线,
-        // 卡不换位置、不重排、不居中(0.75 / 0.85 格距, PC 同款)。
+        // v1.86: 对齐 = 真排版(旧的"就近吸格"取消)。
+        //   旧口径是原版 SnapCardsToGrid: x=round(x/0.75)*0.75, z=round(z/0.85)*0.85 —— 它只把每张卡
+        //   吸到"最近的"格点, 原有的散布关系原样保留: 相邻两张(间距<半格)会吸进同一格完全重叠,
+        //   别的格子空着, 于是点完看起来是一团乱。PC 上那个键本来也只是吸附辅助, 不是排版。
+        //   新口径: 未堆叠的牌(整摞算一个单元)按卡名分组排序 → 依次填满矩形网格;
+        //   格距直接取 WorldManager.GridWidth/GridHeight(与可见格线同一套数、同相位),
+        //   所以每张卡的落点就在格心, 行列等距、不重叠、不留空洞, 同名牌相邻 = 分类。
+        static int CompareCards(GameCard a, GameCard b)
+        {
+            // 1) 卡名(分类) 2) 大摞在前 3) 上排在前、同排从左到右 —— 保证同一局面每次结果一致
+            int c = string.CompareOrdinal(a.CardData.Name ?? string.Empty, b.CardData.Name ?? string.Empty);
+            if (c != 0) return c;
+            int ca = a.GetChildCount(), cb = b.GetChildCount();
+            if (ca != cb) return cb.CompareTo(ca);
+            var pa = a.transform.position;
+            var pb = b.transform.position;
+            if (Mathf.Abs(pb.z - pa.z) > 0.01f) return pb.z.CompareTo(pa.z);
+            return pa.x.CompareTo(pb.x);
+        }
+
         int AlignAll()
         {
             var wm = WorldManager.instance;
             if (wm == null) return 0;
-            int n = 0;
-            // v1.48: 算式自证 —— 原版 WorldManager.SnapCardsToGrid 就是
-            //   x = RoundToInt(x / GridWidth) * GridWidth, z = RoundToInt(z / GridHeight) * GridHeight
-            //   这里把前 3 张的"当前坐标 → 期望吸附点"原样算出来打进日志, 事后可逐值核对;
-            //   真正落地仍然只调原版函数本身, 不自己写第二套逻辑。
-            try
+
+            var roots = new List<GameCard>();
+            foreach (var c in wm.AllCards)
             {
-                foreach (var c in wm.AllCards)
-                {
-                    if (c == null || c.HasParent || c.CardData is Mob) continue;
-                    n++;
-                    if (n <= 3)
-                    {
-                        var p = c.transform.position;
-                        float ex = Mathf.RoundToInt(p.x / wm.GridWidth) * wm.GridWidth;
-                        float ez = Mathf.RoundToInt(p.z / wm.GridHeight) * wm.GridHeight;
-                        PortLog.Write(Tag + "吸附自证 卡" + n + " 前=(" + p.x.ToString("F3") + ","
-                            + p.z.ToString("F3") + ") 期望=(" + ex.ToString("F3") + "," + ez.ToString("F3")
-                            + ") 格=" + wm.GridWidth.ToString("F2") + "/" + wm.GridHeight.ToString("F2"));
-                    }
-                }
+                if (c == null || c.CardData == null) continue;
+                if (c.HasParent) continue;                                  // 摞里的卡跟着根卡走
+                if (c.BeingDragged) continue;                               // 手指正按着的不抢
+                if (c.CardData is Mob) continue;                            // 村民自己走动, 原版也不吸
+                if (c.IsWorking || c.IsEquipped) continue;                  // 干活/装备中的不挪
+                if (c.MyBoard == null || !c.MyBoard.IsCurrent) continue;    // 只整理当前牌桌
+                roots.Add(c);
             }
-            catch { }
-            wm.SnapCardsToGrid();
-            return n;
+
+            int n = roots.Count;
+            if (n < 2)
+            {
+                // 只有一张(或没有)时保持原版吸附手感并闪格线
+                wm.SnapCardsToGrid();
+                return n;
+            }
+
+            roots.Sort(CompareCards);
+
+            float cw = Mathf.Max(0.1f, wm.GridWidth);
+            float ch = Mathf.Max(0.1f, wm.GridHeight);
+
+            // 排布范围: 参与整理的牌当前所在区域, 就地整理, 不让整块牌跳去别处
+            var q0 = roots[0].transform.position;
+            float minX = q0.x, maxX = q0.x, minZ = q0.z, maxZ = q0.z;
+            for (int i = 1; i < n; i++)
+            {
+                var q = roots[i].transform.position;
+                if (q.x < minX) minX = q.x;
+                if (q.x > maxX) maxX = q.x;
+                if (q.z < minZ) minZ = q.z;
+                if (q.z > maxZ) maxZ = q.z;
+            }
+            float spanX = Mathf.Max(cw, maxX - minX + cw);
+            float spanZ = Mathf.Max(ch, maxZ - minZ + ch);
+            float aspect = Mathf.Clamp(spanX / spanZ, 0.35f, 3f);
+            int cols = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(n * aspect)), 1, n);
+            int rows = Mathf.CeilToInt((float)n / cols);
+
+            // 格心落在 k*格距 上(与 SnapCardsToGrid 及可见格线同相位), 整块居中于原范围中心
+            float cx = Mathf.Round((minX + maxX) * 0.5f / cw) * cw;
+            float cz = Mathf.Round((minZ + maxZ) * 0.5f / ch) * ch;
+            float x0 = cx - (cols - 1) * 0.5f * cw;
+            float z0 = cz + (rows - 1) * 0.5f * ch;
+
+            float halfW = Mathf.Max(0.1f, roots[0].GetWidth()) * 0.5f;
+            float halfH = Mathf.Max(0.1f, roots[0].GetHeight()) * 0.5f;
+            var lim = wm.CurrentBoard != null ? wm.CurrentBoard.WorldBounds
+                                              : new Bounds(Vector3.zero, new Vector3(100f, 1f, 100f));
+
+            int moved = 0;
+            for (int i = 0; i < n; i++)
+            {
+                int col = i % cols, row = i / cols;
+                float x = x0 + col * cw;
+                float z = z0 - row * ch;
+                // 贴边时整列/整行一起夹, 秩序不破
+                x = Mathf.Clamp(x, lim.min.x + halfW + 0.1f, lim.max.x - halfW - 0.1f);
+                z = Mathf.Clamp(z, lim.min.z + halfH + 0.1f, lim.max.z - halfH - 0.1f);
+                var c = roots[i];
+                var t = c.transform.position;
+                t.x = x;
+                t.z = z;
+                c.TargetPosition = t;   // 原版自己把它 lerp 过去, 不硬改 transform
+                moved++;
+            }
+            wm.gridAlpha = 1f;          // 沿用原版的格线闪一下作为反馈
+
+            PortLog.Write(Tag + "整理 n=" + n + " 行x列=" + rows + "x" + cols
+                + " 格=" + cw.ToString("F2") + "/" + ch.ToString("F2")
+                + " 原点=(" + x0.ToString("F2") + "," + z0.ToString("F2") + ")"
+                + " 卡=" + (halfW * 2f).ToString("F2") + "x" + (halfH * 2f).ToString("F2"));
+            return moved;
         }
     }
 }
