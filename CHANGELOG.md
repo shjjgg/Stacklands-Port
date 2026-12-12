@@ -3,6 +3,15 @@
 > 版本号 = `Assets/Editor/PortBuild.cs` 的 `PortVersionName`；调试版自动追加 `-dbg`。
 > `develop` 出调试版（默认自动打开原版 DebugScreen），`main` 出游玩版，两者共用同一包名 `com.sokpop.stacklands.port`，互相覆盖安装。
 
+## 1.89 — 格线错位的真凶：叠加光 pass 用了 uv 相位
+
+- 1.88 把格线面从 `y=0.2` 压到 0.003 后仍"偏上"，说明问题不在高度。
+- 真根因：`GridShader` 第二个 pass（FORWARDADD，叠加光）的 frag 是早期自造的**uv 相位**画线（`abs(frac(uv)-0.5)`）。
+  而 uv 属于那张**跟随相机的格线面**，于是这层线被钉在屏幕上、不跟世界走，与卡片的真实世界格点错位 —— 视觉上就是"格线整体偏上、位置没变"。
+  原版 `04_PS` 用的是 `TEXCOORD1(worldPos).xz / (_GridWidth,_GridHeight)`，与 base pass 同相位。
+- 处理：按 `04_PS` 把 ADD pass 改成世界坐标同相位算格子，`_GridWidth/_GridHeight/_GridAlpha` 三个 uniform 补齐。
+- 顺带：对齐后把 `gridAlpha` 撑住 2.5s（只撑亮度，不改内容），方便肉眼核对格线与卡片是否严格对格。
+
 ## 1.88 — 格线面贴回卡片平面（对齐后格线上移）
 
 - 现象：点「对齐」闪出的格线与卡片/牌桌对不上，整体看上去偏上。

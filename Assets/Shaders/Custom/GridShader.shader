@@ -119,9 +119,12 @@ Shader "Custom/GridShader"
             float _Glossiness;
             float _Metallic;
             float _LineWidth;
+            float _GridWidth;
+            float _GridHeight;
+            float _GridAlpha;
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 worldNormal : TEXCOORD1; float4 color : TEXCOORD2; };
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 worldNormal : TEXCOORD1; float4 color : TEXCOORD2; float3 worldPos : TEXCOORD3; };
 
             v2f vert (appdata v)
             {
@@ -130,13 +133,28 @@ Shader "Custom/GridShader"
                 o.uv = v.uv;
                 o.worldNormal = UnityObjectToWorldNormal(v.normal);
                 o.color = v.color;
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 return o;
             }
 
             float4 frag (v2f i) : SV_Target
             {
-                float2 g = abs(frac(i.uv) - 0.5);
-                float lineDist = min(0.5 - g.x, 0.5 - g.y);
+                // v1.88 修正: 这里之前错误地用了 uv 相位画线, 而 uv 是跟着"跟随相机的格线面"走的,
+                //   于是叠加光那一层格线钉在屏幕上、与卡片所在世界格点错位(表现为格线整体偏上/不随世界动)。
+                //   按 04_PS: 原版同样用 TEXCOORD1(worldPos).xz / (_GridWidth,_GridHeight) 算格子, 与 base pass 同相位。
+                float2 cell = i.worldPos.xz / float2(_GridWidth, _GridHeight);
+                float2 f = frac(cell) + 0.5;
+                float2 fr = frac(f);
+                float2 m = float2(f.x >= 0.0 ? fr.x : -fr.x, f.y >= 0.0 ? fr.y : -fr.y);
+
+                float hw = _LineWidth - 0.01;
+                float2 up = saturate((m - hw) * 50.0);
+                float2 dn = saturate((1.0 - (hw + m)) * 50.0);
+                float2 su = up * up * (3.0 - 2.0 * up);
+                float2 sd = dn * dn * (3.0 - 2.0 * dn);
+                float interior = su.x * su.y * sd.x * sd.y;
+                float cov = (1.0 - interior) * _GridAlpha * 0.5;
+
                 float3 n = normalize(i.worldNormal);
                 float3 L = normalize(_WorldSpaceLightPos0.xyz);
                 float atten = 1.0;
@@ -145,8 +163,7 @@ Shader "Custom/GridShader"
                 #endif
                 float ndl = saturate(dot(n, L));
                 float3 add = _LightColor0.rgb * ndl * atten * _Color.rgb * i.color.rgb;
-                float a = _Color.a * saturate(lineDist * 2.0) * i.color.a;
-                return float4(add * a, 0.0);
+                return float4(add * cov, 0.0);
             }
             ENDCG
         }

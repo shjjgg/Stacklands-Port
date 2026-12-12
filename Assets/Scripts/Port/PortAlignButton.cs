@@ -464,10 +464,24 @@ namespace StacklandsPort
                 moved++;
             }
             wm.gridAlpha = 1f;   // 原版的格线闪一下
+            if (_inst != null) _inst.StartCoroutine(_inst.HoldGrid(wm, 2.5f));   // v1.89: 亮度保持 2.5s, 方便肉眼核对格线是否与卡片严格对格
 
             PortLog.Write(Tag + "对齐 n=" + n + " 挪=" + moved + " 撞格改派=" + pushed
                 + " 格=" + cw.ToString("F2") + "/" + ch.ToString("F2"));
             return moved;
+        }
+
+        // v1.89 诊断用: 让格线多亮 2.5 秒。原版 WorldManager 很快把 gridAlpha 降到 0, 手机上根本来不及
+        // 看清格线和卡片是否严格对格。这里只把亮度撑住, 不改任何绘制内容与位置。
+        IEnumerator HoldGrid(WorldManager wm, float seconds)
+        {
+            float t = 0f;
+            while (t < seconds && wm != null)
+            {
+                wm.gridAlpha = 1f;
+                t += Time.unscaledDeltaTime;
+                yield return null;
+            }
         }
     }
 }
