@@ -157,7 +157,7 @@
       "pass": null,
       "ok": true,
       "pass_programs": 58,
-      "keywords": 25
+      "keywords": 24
     },
     {
       "shader": "Custom/ConflictOutlineSdfShader",
