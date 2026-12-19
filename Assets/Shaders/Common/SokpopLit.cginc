@@ -117,4 +117,57 @@ inline float4 SokpopShadeAdd(float3 albedo, float smoothness, float metallic, fl
                            worldNormal, viewDir, light, indirect);
 }
 
+// 预乘 alpha 版(对应 UnityStandardUtils 的 PreMultiplyAlpha, 即 surface 着色器 alpha:premul 的口径):
+//   diffColor 先乘 alpha 再进 BRDF1; 输出 alpha = 1 - oneMinusReflectivity + alpha * oneMinusReflectivity.
+//   Custom/GridShader 原版 03_PS/04_PS 的 alpha 公式 (_215*0.96+0.04, metallic=0 时) 正是这个式子。
+inline float4 SokpopShadeBasePremul(float3 albedo, float alpha, float smoothness, float metallic, float3 worldNormal, float3 worldPos)
+{
+    float3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+    float3 lightDir = normalize(UnityWorldSpaceLightDir(worldPos));
+
+    half oneMinusReflectivity;
+    half3 specColor;
+    half3 diffColor = DiffuseAndSpecularFromMetallic(albedo, metallic, specColor, oneMinusReflectivity);
+    diffColor *= alpha;
+
+    UnityLight light;
+    light.color = _LightColor0.rgb;
+    light.dir = lightDir;
+    light.ndotl = DotClamped(worldNormal, lightDir);
+
+    UnityIndirect indirect;
+    indirect.diffuse = ShadeSH9(half4(worldNormal, 1.0));
+    indirect.specular = SokpopEnvSpecular(worldNormal, viewDir, worldPos, smoothness);
+
+    float4 c = BRDF1_Unity_PBS(diffColor, specColor, oneMinusReflectivity, smoothness,
+                               worldNormal, viewDir, light, indirect);
+    c.a = saturate(1.0 - oneMinusReflectivity + alpha * oneMinusReflectivity);
+    return c;
+}
+
+inline float4 SokpopShadeAddPremul(float3 albedo, float alpha, float smoothness, float metallic, float3 worldNormal, float3 worldPos)
+{
+    float3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+    float3 lightDir = normalize(UnityWorldSpaceLightDir(worldPos));
+
+    half oneMinusReflectivity;
+    half3 specColor;
+    half3 diffColor = DiffuseAndSpecularFromMetallic(albedo, metallic, specColor, oneMinusReflectivity);
+    diffColor *= alpha;
+
+    UnityLight light;
+    light.color = _LightColor0.rgb;
+    light.dir = lightDir;
+    light.ndotl = DotClamped(worldNormal, lightDir);
+
+    UnityIndirect indirect;
+    indirect.diffuse = 0;
+    indirect.specular = 0;
+
+    float4 c = BRDF1_Unity_PBS(diffColor, specColor, oneMinusReflectivity, smoothness,
+                               worldNormal, viewDir, light, indirect);
+    c.a = saturate(1.0 - oneMinusReflectivity + alpha * oneMinusReflectivity);
+    return c;
+}
+
 #endif // SOKPOP_LIT_INCLUDED
