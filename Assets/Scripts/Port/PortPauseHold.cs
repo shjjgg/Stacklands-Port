@@ -7,7 +7,7 @@
 // TimeText 占左 0..329, ▶ SpeedIcon 占右 329..355(=整格右侧 11%)。
 // 所以命中区 = GameSpeedButton 矩形的左侧 89%, 最右 11% 留给原版 ▶ 继续做 0/1/5 速度循环。
 // 只在 GameScreen 上生效; 拖卡过程中(DraggingDraggable != null)不触发, 避免拖拽误暂停。
-#if UNITY_EDITOR || UNITY_ANDROID
+#if UNITY_EDITOR || UNITY_ANDROID || UNITY_WEBGL
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem.EnhancedTouch;
@@ -31,6 +31,7 @@ namespace StacklandsPort
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
+            if (!PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 用原版 Esc / Space
             var go = new GameObject("PortPauseHold");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.AddComponent<PortPauseHold>();

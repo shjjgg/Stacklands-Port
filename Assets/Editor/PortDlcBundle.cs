@@ -41,12 +41,19 @@ public static class PortDlcBundle
     public static void BuildAllMenu() { BuildAll(true); }
 
     /// <summary>CI 在 BuildPlayer 之前调用; 返回 false 表示 DLC 包不可用(不阻塞出包, 但会打错误日志)。</summary>
-    public static bool BuildAll(bool verbose)
+    public static bool BuildAll(bool verbose) => BuildAllTarget(verbose, BuildTarget.Android, OutDir);
+
+    /// <summary>
+    /// v1.92: 支持按构建目标重打。WebGL 不能吃 Android 目标打出的 ASTC/DXT bundle,
+    /// 必须用 BuildTarget.WebGL 重新打包并放到独立目录(dlc_webgl), 免得和 Android 的 dlc 互相覆盖。
+    /// </summary>
+    public static bool BuildAllTarget(bool verbose, BuildTarget target, string outDir)
     {
         var ok = true;
         try
         {
-            Directory.CreateDirectory(OutDir);
+            Debug.Log($"[PortDlc] 重打包 target={target} out={outDir}");
+            Directory.CreateDirectory(outDir);
             var remap = RemapAllScripts();
             if (remap.missing.Count > 0)
             {
@@ -77,24 +84,25 @@ public static class PortDlcBundle
             {
                 // v0.36: 分块压缩(LZ4) 替代默认 LZMA, 加载时不必整包解压, 内存峰值和首帧卡顿都更低
                 var options = BuildAssetBundleOptions.ChunkBasedCompression;
-                var manifest = BuildPipeline.BuildAssetBundles(OutDir, builds.ToArray(), options, BuildTarget.Android);
+                var manifest = BuildPipeline.BuildAssetBundles(outDir, builds.ToArray(), options, target);
                 if (manifest == null) { Debug.LogError("[PortDlc] BuildAssetBundles 返回 null"); return false; }
 
                 foreach (var b in builds)
                 {
-                    var p = Path.Combine(OutDir, b.assetBundleName);
+                    var p = Path.Combine(outDir, b.assetBundleName);
                     if (!File.Exists(p)) { Debug.LogError("[PortDlc] 打 " + b.assetBundleName + " 失败"); ok = false; continue; }
                     Debug.Log($"[PortDlc] built {b.assetBundleName} assets={b.assetNames.Length} size={new FileInfo(p).Length}B");
                 }
                 // 清掉 manifest 及其 bundle, 只留两个 DLC 包
-                foreach (var extra in new[] { "Android", "Android.manifest" })
+                var outName = new DirectoryInfo(outDir).Name;
+                foreach (var extra in new[] { "Android", "Android.manifest", "WebGL", "WebGL.manifest", outName, outName + ".manifest" })
                 {
-                    var p = Path.Combine(OutDir, extra);
+                    var p = Path.Combine(outDir, extra);
                     if (File.Exists(p)) File.Delete(p);
                 }
                 foreach (var b in builds)
                 {
-                    var m = Path.Combine(OutDir, b.assetBundleName + ".manifest");
+                    var m = Path.Combine(outDir, b.assetBundleName + ".manifest");
                     if (File.Exists(m)) File.Delete(m);
                 }
             }

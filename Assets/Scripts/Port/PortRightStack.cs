@@ -8,7 +8,7 @@
 //
 // 做法: 不改 GameScripts.dll, 也不改原版布局。速度键点击等价于原版 GameScreen.Update 的循环
 //  (0 → 1 → 5 → 0)。
-#if UNITY_EDITOR || UNITY_ANDROID
+#if UNITY_EDITOR || UNITY_ANDROID || UNITY_WEBGL
 using System;
 using System.Collections;
 using UnityEngine;
@@ -31,6 +31,7 @@ namespace StacklandsPort
         static void Boot()
         {
             if (_inst != null) return;
+            if (!PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 走原版 PC 界面
             var go = new GameObject("PortRightStack");
             UnityEngine.Object.DontDestroyOnLoad(go);
             _inst = go.AddComponent<PortRightStack>();

@@ -53,6 +53,7 @@ namespace StacklandsPort
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoBoot()
         {
+            if (!PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 不写 perf.csv
             var go = new GameObject("[PerfAuto]");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.AddComponent<Auto>();

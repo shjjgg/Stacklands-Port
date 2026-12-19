@@ -28,6 +28,7 @@ namespace StacklandsPort
         static void Boot()
         {
             if (_booted) return;
+            if (!PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 无触屏
             _booted = true;
             var go = new GameObject("[PortTouchCore]");
             UnityEngine.Object.DontDestroyOnLoad(go);

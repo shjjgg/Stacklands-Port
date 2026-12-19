@@ -24,6 +24,7 @@ namespace StacklandsPort
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
+            if (!PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 保留原版后处理
             var go = new GameObject("[PortPostFxTame]");
             Object.DontDestroyOnLoad(go);
             go.AddComponent<Runner>();

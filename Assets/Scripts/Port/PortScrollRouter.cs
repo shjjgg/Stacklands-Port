@@ -36,6 +36,7 @@ namespace StacklandsPort
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
+            if (!PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 用原版 UGUI 滚动
             var go = new GameObject("[PortScrollRouter]");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.AddComponent<PortScrollRouter>();

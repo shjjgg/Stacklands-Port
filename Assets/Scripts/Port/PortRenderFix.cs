@@ -5,7 +5,7 @@
 // + m_ReflectionIntensity: 0。原因是构建里 IntroScene(Skybox 环境) 先加载且一直存活,
 // RenderSettings 是全局的, 于是整块卡场被"深蓝天光环境"染蓝并压暗。
 // 本脚本在 SampleScene 加载后把这几项写回原版数值 —— 属于还原原版数据, 不是自创观感。
-#if UNITY_EDITOR || UNITY_ANDROID
+#if UNITY_EDITOR || UNITY_ANDROID || UNITY_WEBGL
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;

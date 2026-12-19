@@ -1,0 +1,129 @@
+name: unity-webgl
+
+# Stacklands 移植 · GitHub Actions + GameCI · WebGL(网页) 用户版
+# 引擎锁定 2022.3.4f1, 目标 WebGL (IL2CPP → Emscripten; 只出 WebGL2 / OpenGLES3; 贴图 ETC2)
+#
+# 网页运行期行为 (Assets/Scripts/Port/PortMobileGate.cs + Assets/Plugins/WebGL/PortMobileProbe.jslib):
+#   · 手机浏览器 → 自动套用手机补丁(触屏桥/对齐键/速度键/时间栏轻点暂停/降画质…)
+#   · 电脑浏览器 → 原版 PC 口径(原版键盘按键 WASD/空格/1-2-3/Esc/E/V/Tab/Q/Backspace + 鼠标悬停), 不叠加手机补丁
+#
+# 产出:
+#   · artifact: webgl-play-<sha> (builds/webgl 整目录)
+#   · GitHub Pages (main/develop 推送时部署): https://shjjgg.github.io/Stacklands-Port/
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths-ignore:            # 纯文档/台账/工具改动不占用 Unity 席位(工具改动交给 gates.yml 秒级校验)
+      - 'docs/**'
+      - '**.md'
+      - 'tools/**'
+      - 'shader_extract/**'
+  workflow_dispatch:
+
+env:
+  UNITY_VERSION: 2022.3.4f1
+  STRICT: "1"
+  STRICT_MIN_CUSTOM_SHADERS: "20"
+  BUILD_PATH: builds/webgl
+
+concurrency:
+  group: unity-webgl-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-webgl:
+    name: WebGL 网页用户版构建 + Pages 部署
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 版本号/构建信息要用到真实提交历史
+          fetch-depth: 0
+
+      - name: 许可注入自检 (只打印长度, 不打印内容)
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          echo "UNITY_LICENSE 长度=${#UNITY_LICENSE}"
+          if [ -z "$UNITY_LICENSE" ] && [ -z "$UNITY_SERIAL" ]; then echo "::error::UNITY_LICENSE 为空"; exit 1; fi
+
+      # WebGL 专用 Library 缓存(不与 Android 缓存串用): 命中即跳过 2000+ 贴图导入与 ETC2 压缩
+      - name: Cache Unity Library (WebGL)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: unity-library-webgl-${{ hashFiles('Assets/**/*.meta', 'Assets/**/*.cs', 'Assets/**/*.shader', 'Assets/**/*.png', 'Packages/packages-lock.json', 'ProjectSettings/**') }}
+          restore-keys: |
+            unity-library-webgl-
+
+      - name: Conflict markers
+        run: python3 tools/lint_conflict_markers.py --root .
+
+      # Shader 渲染状态严格门: 必须与原版序列化 pass 状态逐项一致(与 Android 构建同口径)
+      - name: Shader 状态严格门 (原版 pass_state 对照)
+        run: python3 tools/verify_shader_state.py --strict
+
+      - name: Build WebGL (GameCI unity-builder)
+        id: build
+        # Unity 打包成功后收尾阶段偶发非 0 退出; 产物是否存在交给下面 "Result check"/上传步骤把关
+        continue-on-error: true
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          STRICT: ${{ env.STRICT }}
+          STRICT_MIN_CUSTOM_SHADERS: ${{ env.STRICT_MIN_CUSTOM_SHADERS }}
+        with:
+          projectPath: .
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: WebGL
+          buildMethod: PortBuildWebGL.StrictBuild
+          allowDirtyBuild: true
+          versioning: None
+          customParameters: -buildPath builds/webgl
+
+      - name: Result check
+        run: |
+          if [ ! -f builds/webgl/index.html ]; then
+            echo "::error::WebGL 构建未产出 builds/webgl/index.html"
+            ls -R builds 2>/dev/null | head -80 || true
+            exit 1
+          fi
+          du -sh builds/webgl
+          ls -la builds/webgl builds/webgl/Build 2>/dev/null || true
+          ls -la builds/webgl/StreamingAssets/dlc_webgl 2>/dev/null || true
+
+      - name: Upload WebGL build artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webgl-play-${{ github.sha }}
+          path: builds/webgl
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Setup Pages
+        if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: builds/webgl
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        uses: actions/deploy-pages@v4

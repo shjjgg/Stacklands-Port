@@ -8,7 +8,7 @@
 //   GameScreen.instance.DebugScreen.SetActive(!active)
 //   WorldManager.instance.DebugScreenOpened = true
 // 触发方式: 左下角 12% 区域内 1.5 秒内连点 3 次(不会误触到卡牌与面板)。
-#if UNITY_EDITOR || UNITY_ANDROID
+#if UNITY_EDITOR || UNITY_ANDROID || UNITY_WEBGL
 using System.Collections;
 using System.IO;
 using UnityEngine;
@@ -26,6 +26,7 @@ public class PortDebugAccess : MonoBehaviour
     static void Boot()
     {
         if (_inst != null) return;
+        if (!StacklandsPort.PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 用原版键盘(F1)
         var go = new GameObject("PortDebugAccess");
         DontDestroyOnLoad(go);
         _inst = go.AddComponent<PortDebugAccess>();

@@ -13,7 +13,11 @@
 //   2  前置不满足(引擎版本漂移 / 场景缺失或未启用 / 场景顺序错 / 缺 link.xml / 依赖清单异常)
 //   3  严格设置校验失败(PlayerSettings 回读不一致 / Shader 编译错误 / 自研 shader 数量不足)
 //   4  构建结果不合格(结果非 Succeeded / error 计数 > 0 / warning 未放行 / 产物过小 / Release 用调试签名)
-#if UNITY_EDITOR
+// v1.92: 文件整体只在 Android 构建目标下编译。
+//   原因: WebGL 构建机(unityci/editor:*-webgl-*)不安装 Android 模块, `using UnityEditor.Android;`
+//   与 AndroidSdkVersions/PlayerSettings.Android 会直接编译失败; 切到 WebGL 目标时 UNITY_ANDROID 未定义,
+//   这里整段跳过, WebGL 出包走 Assets/Editor/PortBuildWebGL.cs。
+#if UNITY_EDITOR && UNITY_ANDROID
 using UnityEditor.Android;
 using System;
 using System.Collections.Generic;
@@ -34,7 +38,7 @@ public static class PortBuild
     // 移植包使用独立包名, 不冒充官方包; 可由 BUNDLE_IDENTIFIER 覆盖。
     private const string DefaultBundleIdentifier = "com.sokpop.stacklands.port";
     private const int DefaultMinSdkVersion = 26;
-    private const string PortVersionName = "1.91";
+    private const string PortVersionName = PortVersion.Name;
 
     // 原版场景: Assets/SokpopIntro/IntroScene.unity → Assets/Scenes/SampleScene.unity
     private static readonly string[] RequiredScenes =

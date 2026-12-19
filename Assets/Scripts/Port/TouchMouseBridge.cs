@@ -24,6 +24,7 @@ public class TouchMouseBridge : MonoBehaviour
     private static void Bootstrap()
     {
         if (_instance != null) return;
+        if (!StacklandsPort.PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 有真鼠标
         var go = new GameObject("[TouchMouseBridge]");
         DontDestroyOnLoad(go);
         _instance = go.AddComponent<TouchMouseBridge>();

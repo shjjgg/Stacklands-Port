@@ -35,6 +35,7 @@ namespace StacklandsPort
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
+            if (!PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 原版鼠标悬停本来就能用
             var go = new GameObject("[PortHoverBridge]");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.AddComponent<PortHoverBridge>();

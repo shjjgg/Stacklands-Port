@@ -29,6 +29,7 @@ namespace StacklandsPort
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
+            if (!PortMobileGate.Active) return;   // v1.92: 桌面 WebGL 不降画质
             var go = new GameObject("[PortPerfGuard]");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.AddComponent<Runner>();

@@ -34,6 +34,8 @@ namespace StacklandsPort
         static void Boot()
         {
             if (_inst != null) return;
+            // v1.92: 电脑浏览器(桌面 WebGL)走原版键盘 E(Snap_Cards), 不叠加移植对齐键
+            if (!StacklandsPort.PortMobileGate.Active) return;
             var go = new GameObject("PortAlignButton");
             UnityEngine.Object.DontDestroyOnLoad(go);
             _inst = go.AddComponent<PortAlignButton>();
