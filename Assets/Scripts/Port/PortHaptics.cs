@@ -16,11 +16,13 @@ namespace StacklandsPort
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
+#if UNITY_ANDROID || UNITY_EDITOR
             if (_done) return;
             _done = true;
             var go = new GameObject("[PortHaptics]");
             Object.DontDestroyOnLoad(go);
             go.AddComponent<Runner>();
+#endif
         }
 
         internal sealed class Runner : MonoBehaviour
@@ -54,8 +56,11 @@ namespace StacklandsPort
             {
                 PortLog.Write(Tag + "vibrator 失败, 退回 Handheld.Vibrate: " + e.Message);
             }
-#endif
+#elif UNITY_ANDROID || UNITY_EDITOR
             Handheld.Vibrate();
+#else
+            // WebGL / 桌面: 没有震动 API, 空操作 (Handheld 在 WebGL 程序集里不存在, 不能引用)
+#endif
         }
     }
 }
