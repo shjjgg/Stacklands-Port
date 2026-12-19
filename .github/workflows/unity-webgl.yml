@@ -95,14 +95,37 @@ jobs:
 
       - name: Result check
         run: |
-          if [ ! -f builds/webgl/index.html ]; then
-            echo "::error::WebGL 构建未产出 builds/webgl/index.html"
-            ls -R builds 2>/dev/null | head -80 || true
-            exit 1
-          fi
+          python3 - <<'PY'
+          import os, re, sys
+          root = 'builds/webgl'
+          idx = root + '/index.html'
+          if not os.path.isfile(idx):
+              print('::error::WebGL 构建未产出 builds/webgl/index.html')
+              sys.exit(1)
+          html = open(idx, encoding='utf-8').read()
+          # index.html 里 loaderUrl/dataUrl/frameworkUrl/codeUrl 都是 buildUrl + "/xxx"
+          names = sorted(set(re.findall(r'buildUrl\s*\+\s*"/([^"]+)"', html)))
+          if not names:
+              print('::error::index.html 里没有解析到任何 Build 文件引用'); sys.exit(1)
+          bad = []
+          for n in names:
+              p = root + '/Build/' + n
+              ok = os.path.isfile(p) and os.path.getsize(p) >= 1024
+              print(('OK  ' if ok else 'MISS'), p, os.path.getsize(p) if os.path.isfile(p) else '-')
+              if not ok: bad.append(n)
+          if bad:
+              # 链接失败(如 emcc INITIAL_MEMORY=0)时 index.html 仍会生成, 但 .js/.wasm 不存在
+              print('::error::index.html 引用的构建文件缺失(链接/编译未成功): ' + ', '.join(bad))
+              sys.exit(1)
+          for d in ('cities_dlc', 'spirits_dlc'):
+              p = root + '/StreamingAssets/dlc_webgl/' + d
+              if not os.path.isfile(p) or os.path.getsize(p) < 100000:
+                  print('::error::缺 DLC bundle ' + p); sys.exit(1)
+              print('DLC ', p, os.path.getsize(p))
+          print('WebGL 产物引用自检通过:', len(names), 'files')
+          PY
           du -sh builds/webgl
-          ls -la builds/webgl builds/webgl/Build 2>/dev/null || true
-          ls -la builds/webgl/StreamingAssets/dlc_webgl 2>/dev/null || true
+          ls -la builds/webgl builds/webgl/Build builds/webgl/StreamingAssets/dlc_webgl
 
       - name: Upload WebGL build artifact
         if: always()

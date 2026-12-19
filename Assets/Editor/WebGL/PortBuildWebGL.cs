@@ -231,6 +231,16 @@ public static class PortBuildWebGL
         PlayerSettings.WebGL.linkerTarget = WebGLLinkerTarget.Wasm;
         PlayerSettings.WebGL.template = "APPLICATION:Default";
 
+        // v1.92 fix: 本工程从 PC 工程迁来, ProjectSettings 里 WebGL 内存字段是 0 →
+        //   emcc 报 "INITIAL_MEMORY must be larger than TOTAL_STACK, was 0 (TOTAL_STACK=5242880)" 链接失败。
+        //   显式给初值: 初始 512MB(要装 ~128MB 场景数据 + DLC 内存包 + IndexedDB 缓存), 几何增长上限 2048MB。
+        PlayerSettings.WebGL.memorySize = 512;
+        PlayerSettings.WebGL.initialMemorySize = 512;
+        PlayerSettings.WebGL.maximumMemorySize = 2048;
+        PlayerSettings.WebGL.memoryGrowthMode = WebGLMemoryGrowthMode.Geometric;
+        PlayerSettings.WebGL.geometricMemoryGrowthStep = 0.2f;
+        PlayerSettings.WebGL.memoryGeometricGrowthCap = 96;
+
         ApplyEditionDefines(isDebugUi);
 
         Debug.Log($"[PortBuildWebGL] settings ver={PlayerSettings.bundleVersion} color={PlayerSettings.colorSpace} " +
@@ -270,6 +280,10 @@ public static class PortBuildWebGL
             failures.Add("WebGL.compressionFormat 回读非 Gzip");
         if (!PlayerSettings.WebGL.decompressionFallback)
             failures.Add("WebGL.decompressionFallback 回读为 false(无响应头托管会解压失败)");
+        if (PlayerSettings.WebGL.initialMemorySize <= 0)
+            failures.Add($"WebGL.initialMemorySize 回读={PlayerSettings.WebGL.initialMemorySize}(<=0 会让 emcc 以 INITIAL_MEMORY=0 链接失败)");
+        if (PlayerSettings.WebGL.maximumMemorySize <= 0)
+            failures.Add($"WebGL.maximumMemorySize 回读={PlayerSettings.WebGL.maximumMemorySize}");
 
         if (failures.Count > 0)
         {
@@ -278,7 +292,7 @@ public static class PortBuildWebGL
             EditorApplication.Exit(3);
             return;
         }
-        Debug.Log("[PortBuildWebGL] 设置回读一致: OpenGLES3(WebGL2) / Linear / stripEngineCode=false / Gzip+fallback");
+        Debug.Log($"[PortBuildWebGL] 设置回读一致: OpenGLES3(WebGL2) / Linear / stripEngineCode=false / Gzip+fallback / mem={PlayerSettings.WebGL.initialMemorySize}~{PlayerSettings.WebGL.maximumMemorySize}MB {PlayerSettings.WebGL.memoryGrowthMode}");
     }
 
     // 工程内 Shader 全量编译检查(WebGL 目标): 任何一个 shader 在 GLSL ES 3.0 下编不过就拒绝出包。
