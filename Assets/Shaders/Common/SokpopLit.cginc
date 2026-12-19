@@ -60,7 +60,11 @@ inline half3 SokpopEnvSpecular(half3 normalWorld, half3 viewDir, float3 posWorld
     half blend = unity_SpecCube0_BoxMin.w;      // 原版 cb3._m3
     if (blend < 0.99999)
     {
-        half4 hdr1 = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube1, reflUVW, (1.0 - smoothness) * 6.0);
+        // v1.92 GLES3(WebGL2) 修复: GLES3 上两个反射探针共享同一个 sampler, 没有独立的
+        // samplerunity_SpecCube1 → 直接 UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube1,..) 报错
+        // "undeclared identifier 'samplerunity_SpecCube1'"。改用 Unity 标准 BRDF 同款宏:
+        // UNITY_SAMPLE_TEXCUBE_SAMPLER_LOD(tex1, tex0, uv, lod) (原版 PC D3D9/GLSL 桌面可各用各的 sampler, 行为等价)。
+        half4 hdr1 = UNITY_SAMPLE_TEXCUBE_SAMPLER_LOD(unity_SpecCube1, unity_SpecCube0, reflUVW, (1.0 - smoothness) * 6.0);
         half3 env1 = DecodeHDR(hdr1, unity_SpecCube1_HDR);
         env0 = lerp(env1, env0, blend);
     }
